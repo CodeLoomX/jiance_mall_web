@@ -1,23 +1,69 @@
-.DS_Store
+######################################################################
+# jiance_mall_web / RuoYi-Vue3 typescript (Vue 3 + Vite 6 + TS)
+######################################################################
+
+# ---------- Dependencies ----------
 node_modules/
+.pnpm-store/
+.yarn/
+.npm/
+
+# ---------- Build output / compiled files ----------
 dist/
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-**/*.log
+.vite/
+*.tsbuildinfo
+stats.html
+vite.config.ts.timestamp-*
+vite.config.js.timestamp-*
 
-tests/**/coverage/
-tests/e2e/reports
-selenium-debug.log
-
-# Editor directories and files
-.idea
-.vscode
+# ---------- IDE / Editor ----------
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/*
+!.vscode/extensions.json
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
+.history/
+*.swp
+
+# ---------- OS junk ----------
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------- Logs / cache / coverage ----------
+*.log
+**/*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.eslintcache
+.stylelintcache
+.prettiercache
+coverage/
+tests/**/coverage/
+tests/e2e/reports/
+selenium-debug.log
+
+# ---------- Local env & secrets ----------
+# tracked on purpose: .env.development / .env.production / .env.staging
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# ---------- Temp / backup ----------
+*.tmp
+*.temp
+*.bak
+*.orig
 *.local
 
-package-lock.json
-yarn.lock
+# NOTE: package-lock.json / pnpm-lock.yaml are NOT ignored.
+# Commit the lockfile for reproducible installs (upstream ignored it; removed on purpose).
