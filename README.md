@@ -2,6 +2,12 @@
 
 jiance 管理后台使用 Vue 3、TypeScript、Element Plus 和 Vite。
 
+## 业务开发
+
+页面、请求和类型分别放在 `src/views/<业务名>/`、`src/api/<业务名>/`、`src/types/api/<业务名>/`。例如课程管理统一使用 `course`，菜单组件路径填写 `course/index`。
+
+三端功能分工和接口示例见后端仓库的[开发指南](https://github.com/CodeLoomX/jiance_mall_backend/blob/master/doc/开发指南.md)。本地路径为 `../jiance_mall_backend/doc/开发指南.md`。
+
 ## 本地开发
 
 启动 [jiance 后端](https://github.com/CodeLoomX/jiance_mall_backend)，再在 Web 项目根目录执行：
