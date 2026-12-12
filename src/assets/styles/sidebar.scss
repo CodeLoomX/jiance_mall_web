@@ -14,6 +14,8 @@
   }
 
   .sidebar-container {
+    --sidebar-brand-height: 70px;
+    --sidebar-brand-width: 136px;
     transition: width 0.28s;
     width: vars.$base-sidebar-width !important;
     height: 100%;
@@ -24,8 +26,6 @@
     left: 0;
     z-index: 1001;
     overflow: hidden;
-    -webkit-box-shadow: 2px 0 6px rgba(0,21,41,.35);
-    box-shadow: 0px 0px 8px 0px rgba(0, 0, 0, 0.1);
 
     // reset element-ui css
     .horizontal-collapse-transition {
@@ -46,7 +46,7 @@
 
     &.has-logo {
       .el-scrollbar {
-        height: calc(100% - 50px);
+        height: calc(100% - var(--sidebar-brand-height));
       }
     }
 
@@ -114,8 +114,7 @@
 
     // theme-dark 深色主题
     &.theme-dark {
-      box-shadow: 2px 0 8px rgba(0, 0, 0, 0.4);
-      border-right: none;
+      border-right: 1px solid rgba(153, 169, 190, 0.18);
 
       .el-menu-item.is-active {
         position: relative;
@@ -156,47 +155,38 @@
     }
     
     // theme-light 浅色主题
-    &.theme-light {
-      border-right: 1px solid #e8eaf0;
-      box-shadow: none;
+    html:not(.dark) &.theme-light {
+      border-right: 1px solid #dfe6ee;
 
       .el-menu-item,
       .el-sub-menu__title {
-        color: rgba(0, 0, 0, 0.65);
+        color: vars.$menuLightText;
+      }
+
+      .el-menu-item.is-active,
+      .el-sub-menu.is-active > .el-sub-menu__title {
+        color: vars.$menuLightActiveText !important;
+        font-weight: 600;
       }
 
       .el-menu-item.is-active {
-        color: var(--current-color, #409eff) !important;
         position: relative;
+        background-color: var(--current-color-light, #e5edf7) !important;
 
         &::before {
           content: '';
           position: absolute;
-          inset: 0;
-          background-color: var(--current-color-light, #ecf5ff);
+          inset: 8px auto 8px 0;
+          width: 2px;
+          background-color: var(--current-color, #326aa4);
           pointer-events: none;
-          z-index: 1;
         }
-      }
-
-      .el-sub-menu.is-active > .el-sub-menu__title {
-        color: var(--current-color, #409eff) !important;
       }
 
       .el-menu-item:not(.is-active):hover,
-      .submenu-title-noDropdown:hover,
+      .sub-menu-title-noDropdown:not(.is-active):hover,
       .el-sub-menu__title:hover {
-        background-color: #f5f7fa;
-        color: rgba(0, 0, 0, 0.85) !important;
-      }
-
-      .nest-menu .el-sub-menu > .el-sub-menu__title,
-      .el-sub-menu .el-menu-item {
-        background-color: #fafafa;
-
-        &:hover {
-          background-color: #f0f5ff;
-        }
+        background-color: vars.$menuLightHover !important;
       }
     }
   }

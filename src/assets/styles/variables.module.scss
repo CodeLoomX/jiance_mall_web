@@ -11,14 +11,14 @@ $panGreen: #30B08F;
 // 默认主题变量
 $menuText: #bfcbd9;
 $menuActiveText: #409eff;
-$menuBg: #1a1f2e;
-$menuHover: #263445;
+$menuBg: #263548;
+$menuHover: #33465c;
 
 // 浅色主题theme-light
-$menuLightBg: #ffffff;
-$menuLightHover: #f0f1f5;
-$menuLightText: #303133;
-$menuLightActiveText: #409EFF;
+$menuLightBg: #f5f7fa;
+$menuLightHover: #e9edf3;
+$menuLightText: #344255;
+$menuLightActiveText: #214b73;
 
 // 基础变量
 $base-sidebar-width: 200px;
@@ -27,8 +27,8 @@ $sideBarWidth: 200px;
 // 菜单暗色变量
 $base-menu-color: rgba(255,255,255,.65);
 $base-menu-color-active: #ffffff;
-$base-menu-background: #1a1f2e;
-$base-sub-menu-background: #141824;
+$base-menu-background: $menuBg;
+$base-sub-menu-background: #213043;
 $base-sub-menu-hover: rgba(255,255,255,.06);
 
 // 组件变量
