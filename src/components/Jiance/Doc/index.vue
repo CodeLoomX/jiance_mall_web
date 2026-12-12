@@ -5,7 +5,7 @@
 </template>
 
 <script setup lang="ts">
-const url = ref<string>('http://doc.ruoyi.vip/ruoyi-vue')
+const url = ref<string>('https://github.com/CodeLoomX/jiance_mall_backend#readme')
 
 function goto(): void {
   window.open(url.value)

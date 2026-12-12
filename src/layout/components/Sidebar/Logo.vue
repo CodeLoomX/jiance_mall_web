@@ -2,11 +2,10 @@
   <div class="sidebar-logo-container" :class="{ 'collapse': collapse }">
     <transition name="sidebarLogoFade">
       <router-link v-if="collapse" key="collapse" class="sidebar-logo-link" to="/">
-        <img v-if="logo" :src="logo" class="sidebar-logo" />
-        <h1 v-else class="sidebar-title">{{ title }}</h1>
+        <img :src="logo" :alt="title" class="sidebar-logo" />
       </router-link>
       <router-link v-else key="expand" class="sidebar-logo-link" to="/">
-        <img v-if="logo" :src="logo" class="sidebar-logo" />
+        <img :src="logo" alt="" class="sidebar-logo" />
         <h1 class="sidebar-title">{{ title }}</h1>
       </router-link>
     </transition>
@@ -14,7 +13,7 @@
 </template>
 
 <script setup lang="ts">
-import logo from '@/assets/logo/logo.png'
+import logo from '@/assets/logo/jiance.png'
 import useSettingsStore from '@/store/modules/settings'
 import variables from '@/assets/styles/variables.module.scss'
 
@@ -75,8 +74,9 @@ const getLogoTextColor = computed(() => {
     width: 100%;
 
     & .sidebar-logo {
-      width: 32px;
+      width: 76px;
       height: 32px;
+      object-fit: contain;
       vertical-align: middle;
       margin-right: 12px;
     }
@@ -95,6 +95,7 @@ const getLogoTextColor = computed(() => {
 
   &.collapse {
     .sidebar-logo {
+      width: 48px;
       margin-right: 0px;
     }
   }

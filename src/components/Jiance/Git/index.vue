@@ -5,7 +5,7 @@
 </template>
 
 <script setup lang="ts">
-const url = ref<string>('https://gitee.com/y_project/RuoYi-Vue')
+const url = ref<string>('https://github.com/CodeLoomX/jiance_mall_web')
 
 function goto(): void {
   window.open(url.value)
