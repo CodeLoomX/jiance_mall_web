@@ -7,22 +7,21 @@
     :title="collapse ? title : undefined"
   >
     <span v-if="collapse" class="sidebar-brand-mark" aria-hidden="true">建</span>
-    <img v-else :src="brandLogo" alt="" class="sidebar-brand-image" />
+    <img v-else :src="logo" alt="" class="sidebar-brand-image" :class="{ 'is-inverted': useWhiteLogo }" />
   </router-link>
 </template>
 
 <script setup lang="ts">
 import logo from '@/assets/logo/jiance.png'
-import logoWhite from '@/assets/logo/jiance-white.png'
 import useSettingsStore from '@/store/modules/settings'
 
 defineProps<{ collapse: boolean }>()
 
 const title = import.meta.env.VITE_APP_TITLE
 const settingsStore = useSettingsStore()
-const brandLogo = computed(() => {
+const useWhiteLogo = computed(() => {
   const darkSidebar = settingsStore.navType !== 3 && settingsStore.sideTheme === 'theme-dark'
-  return settingsStore.isDark || darkSidebar ? logoWhite : logo
+  return settingsStore.isDark || darkSidebar
 })
 </script>
 
@@ -50,6 +49,10 @@ const brandLogo = computed(() => {
   width: var(--sidebar-brand-width, 106px);
   height: calc(var(--sidebar-brand-height, 50px) - 10px);
   object-fit: contain;
+
+  &.is-inverted {
+    filter: brightness(0) invert(1);
+  }
 }
 
 .sidebar-brand-mark {

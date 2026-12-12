@@ -11,6 +11,7 @@ export function login(username: string, password: string, code: string, uuid: st
   }
   return request({
     url: '/login',
+    showError: false,
     headers: {
       isToken: false,
       repeatSubmit: false
@@ -58,9 +59,10 @@ export function logout() {
 }
 
 // 获取验证码
-export function getCodeImg(): Promise<CaptchaInfoResult> {
+export function getCodeImg({ showError = true } = {}): Promise<CaptchaInfoResult> {
   return request({
     url: '/captchaImage',
+    showError,
     headers: {
       isToken: false
     },

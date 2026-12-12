@@ -81,6 +81,10 @@ service.interceptors.response.use((res: any) => {
     if (res.request.responseType ===  'blob' || res.request.responseType ===  'arraybuffer') {
       return res.data
     }
+    // 部分表单在输入项旁展示错误，避免同时弹出全局提示。
+    if (code !== 200 && res.config.showError === false) {
+      return Promise.reject(new Error(res.data.msg || msg))
+    }
     if (code === 401) {
       if (!isRelogin.show) {
         isRelogin.show = true
@@ -108,7 +112,6 @@ service.interceptors.response.use((res: any) => {
     }
   },
   (error: any) => {
-    console.error(error)
     let { message } = error
     if (message == "Network Error") {
       message = "后端接口连接异常"
@@ -117,6 +120,10 @@ service.interceptors.response.use((res: any) => {
     } else if (message.includes("Request failed with status code")) {
       message = "系统接口" + message.slice(-3) + "异常"
     }
+    if (error.config?.showError === false) {
+      return Promise.reject(new Error(message))
+    }
+    console.error(error)
     ElMessage({ message: message, type: 'error', duration: 5 * 1000 })
     return Promise.reject(error)
   }
