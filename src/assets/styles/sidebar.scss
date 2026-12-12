@@ -64,6 +64,22 @@
       margin-right: 10px !important;
     }
 
+    .sub-menu-dot {
+      display: inline-block;
+      width: 14px;
+      margin-right: 6px;
+      text-align: center;
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 1;
+      color: currentColor;
+      opacity: 0.65;
+    }
+
+    .el-menu-item.is-active .sub-menu-dot {
+      opacity: 1;
+    }
+
     .el-menu {
       border: none;
       height: 100%;
@@ -286,6 +302,18 @@
   &>.el-menu {
     .svg-icon {
       margin-right: 16px;
+    }
+
+    .sub-menu-dot {
+      display: inline-block;
+      width: 14px;
+      margin-right: 6px;
+      text-align: center;
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 1;
+      color: currentColor;
+      opacity: 0.65;
     }
   }
 
