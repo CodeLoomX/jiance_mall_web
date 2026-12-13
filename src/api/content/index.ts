@@ -4,6 +4,7 @@ import type {
   BannerQueryParams,
   CmsBanner,
   CmsNotice,
+  CmsNoticeCategory,
   IntroConfigVO,
   IntroSavePayload,
   NoticeQueryParams
@@ -66,10 +67,7 @@ export function getIntroConfig<T = Record<string, any>>(key: string): Promise<Aj
   })
 }
 
-export function saveIntroConfig<T = Record<string, any>>(
-  key: string,
-  data: IntroSavePayload<T>
-): Promise<AjaxResult> {
+export function saveIntroConfig<T = Record<string, any>>(key: string, data: IntroSavePayload<T>): Promise<AjaxResult> {
   return request({
     url: '/admin/content/intro/' + key,
     method: 'put',
@@ -121,6 +119,52 @@ export function changeNoticeStatus(id: number, status: string): Promise<AjaxResu
 export function delNotice(ids: number | number[]): Promise<AjaxResult> {
   return request({
     url: '/admin/content/notice/' + ids,
+    method: 'delete'
+  })
+}
+
+export function contentStats(kind: 'banner' | 'notice'): Promise<AjaxResult<Record<string, any>>> {
+  return request({ url: '/admin/content/' + kind + '/stats', method: 'get' })
+}
+export function bannerTargets(): Promise<AjaxResult<import('@/types/api/content').BannerTarget[]>> {
+  return request({ url: '/admin/content/banner/targets', method: 'get' })
+}
+export function moveBanner(id: number, direction: 'top' | 'up' | 'down'): Promise<AjaxResult> {
+  return request({ url: '/admin/content/banner/' + id + '/move', method: 'put', data: { direction } })
+}
+
+// ==================== 公告分类管理 ====================
+
+export function listNoticeCategories(): Promise<AjaxResult<CmsNoticeCategory[]>> {
+  return request({ url: '/admin/content/notice/categories', method: 'get' })
+}
+
+export function addNoticeCategory(data: { code?: string; name: string; status?: string }): Promise<AjaxResult> {
+  return request({ url: '/admin/content/notice/categories', method: 'post', data })
+}
+
+export function updateNoticeCategory(
+  code: string,
+  data: { name: string; status?: string }
+): Promise<AjaxResult> {
+  return request({
+    url: '/admin/content/notice/categories/' + encodeURIComponent(code),
+    method: 'put',
+    data
+  })
+}
+
+export function moveNoticeCategory(code: string, direction: 'top' | 'up' | 'down'): Promise<AjaxResult> {
+  return request({
+    url: '/admin/content/notice/categories/' + encodeURIComponent(code) + '/move',
+    method: 'put',
+    data: { direction }
+  })
+}
+
+export function delNoticeCategory(code: string): Promise<AjaxResult> {
+  return request({
+    url: '/admin/content/notice/categories/' + encodeURIComponent(code),
     method: 'delete'
   })
 }

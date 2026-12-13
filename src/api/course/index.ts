@@ -1,6 +1,7 @@
 import request from '@/utils/request'
 import type { AjaxResult, TableDataInfo } from '@/types/api/common'
 import type {
+  CourseCategory,
   BizCourse,
   BizCourseSchedule,
   CourseQueryParams,
@@ -108,4 +109,31 @@ export function delSchedule(ids: number | number[]): Promise<AjaxResult> {
     url: '/admin/course/schedule/' + ids,
     method: 'delete'
   })
+}
+
+const categoryPath = '/admin/course/category'
+export function listCategories(params: { pageNum: number; pageSize: number }): Promise<TableDataInfo<CourseCategory>> {
+  return request({ url: categoryPath + '/list', method: 'get', params })
+}
+export function categoryOptions(): Promise<AjaxResult<CourseCategory[]>> {
+  return request({ url: categoryPath + '/options', method: 'get' })
+}
+export function saveCategory(data: CourseCategory): Promise<AjaxResult> {
+  return request({ url: categoryPath + (data.code ? '/' + data.code : ''), method: data.code ? 'put' : 'post', data })
+}
+export function removeCategory(code: string): Promise<AjaxResult> {
+  return request({ url: categoryPath + '/' + code, method: 'delete' })
+}
+export function moveCategory(code: string, direction: 'top' | 'up' | 'down'): Promise<AjaxResult> {
+  return request({ url: categoryPath + '/' + encodeURIComponent(code) + '/move', method: 'put', data: { direction } })
+}
+export function moveCourse(id: number, direction: 'top' | 'up' | 'down'): Promise<AjaxResult> {
+  return request({ url: '/admin/course/' + id + '/move', method: 'put', data: { direction } })
+}
+export function scheduleConflicts(params: {
+  id?: number
+  date: string
+  location: string
+}): Promise<AjaxResult<string[]>> {
+  return request({ url: '/admin/course/schedule/conflicts', method: 'get', params })
 }

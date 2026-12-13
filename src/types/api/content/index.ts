@@ -13,6 +13,8 @@ export interface CmsBanner extends BaseEntity {
   title: string
   subtitle?: string
   badgeText?: string
+  invalidReason?: string
+  targetLabel?: string
   imageUrl: string
   themeStyle?: string
   jumpType: string
@@ -29,6 +31,9 @@ export interface CompanyProfileContent {
   wechat?: string
   qrcodeUrl?: string
   address?: string
+  logoUrl?: string
+  serviceHours?: ServiceSlot[]
+  images?: string[]
   workHours?: string
   summary?: string
   tags?: string[]
@@ -40,7 +45,9 @@ export interface CraftsmanAcademyContent {
   supportLevel?: string
   plannedCourseCount?: number
   storageQuotaGb?: number
-  advantages?: string[]
+  coverUrl?: string
+  images?: string[]
+  advantages?: Advantage[]
   directions?: string[]
   overview?: string
 }
@@ -64,6 +71,7 @@ export interface NoticeQueryParams extends PageDomain {
   title?: string
   category?: string
   status?: string
+  phase?: string
   isTop?: number
 }
 
@@ -72,10 +80,37 @@ export interface CmsNotice extends BaseEntity {
   id?: number
   title: string
   category: string
+  categoryName?: string
   summary?: string
   content: string
+  phase?: string
   isTop?: number
+  publishMode?: string
   publishTime?: string
   expireTime?: string
   status?: string
+}
+
+/** 公告分类实体 */
+export interface CmsNoticeCategory extends BaseEntity {
+  code?: string
+  name: string
+  sortOrder?: number
+  status?: string
+  noticeCount?: number
+}
+
+export interface ServiceSlot {
+  day: number
+  start: string
+  end: string
+}
+export interface Advantage {
+  title: string
+  description: string
+}
+export interface BannerTarget {
+  kind: string
+  target: string
+  label: string
 }

@@ -13,9 +13,14 @@ export interface BizCourse extends BaseEntity {
   id?: number
   name: string
   shortTitle?: string
-  category: 'H3C' | 'RedHat' | string
+  category: string
+  categoryName?: string
+  totalHours?: number
+  trainingDays?: number
+  teachingMode?: string
+  classType?: string
   priceFen: number
-  hoursDesc: string
+  hoursDesc?: string
   audience?: string
   deliveryDesc?: string
   coverUrl?: string
@@ -28,6 +33,7 @@ export interface BizCourse extends BaseEntity {
 /** 开班计划查询参数 */
 export interface ScheduleQueryParams extends PageDomain {
   courseId?: number
+  month?: string
   scheduleName?: string
   enrollStatus?: string
   location?: string
@@ -41,6 +47,10 @@ export interface BizCourseSchedule extends BaseEntity {
   courseCategory?: string
   scheduleName: string
   startDate: string
+  startTime?: string
+  deadline?: string
+  enrollmentOpen?: boolean
+  unavailableReason?: string
   location: string
   capacity: number
   enrolledCount?: number
@@ -56,4 +66,14 @@ export interface ScheduleStudentVO {
   orderStatus: string
   buyerRemark?: string
   createTime?: string
+}
+
+export interface CourseCategory {
+  code?: string
+  name: string
+  iconUrl?: string
+  sortOrder: number
+  status: string
+  shortcut?: number
+  courseCount?: number
 }
