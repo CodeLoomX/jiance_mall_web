@@ -32,6 +32,7 @@ const useAppStore = defineStore(
         }
         this.sidebar.opened = !this.sidebar.opened
         this.sidebar.withoutAnimation = withoutAnimation || false
+        if (this.device === 'mobile') return
         if (this.sidebar.opened) {
           Cookies.set('sidebarStatus', '1')
         } else {
@@ -39,7 +40,7 @@ const useAppStore = defineStore(
         }
       },
       closeSideBar({ withoutAnimation }: { withoutAnimation?: boolean }) {
-        Cookies.set('sidebarStatus', '0')
+        if (this.device !== 'mobile') Cookies.set('sidebarStatus', '0')
         this.sidebar.opened = false
         this.sidebar.withoutAnimation = withoutAnimation || false
       },

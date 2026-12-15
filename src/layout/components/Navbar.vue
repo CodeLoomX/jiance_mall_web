@@ -31,9 +31,9 @@
       </template>
 
       <el-dropdown @command="handleCommand" class="avatar-container right-menu-item hover-effect" trigger="hover">
-        <div class="avatar-wrapper">
+        <div class="avatar-wrapper" :aria-label="userStore.nickName">
           <img :src="userStore.avatar" class="user-avatar" />
-          <span class="user-nickname"> {{ userStore.nickName }} </span>
+          <span v-if="appStore.device !== 'mobile'" class="user-nickname"> {{ userStore.nickName }} </span>
         </div>
         <template #dropdown>
           <el-dropdown-menu>

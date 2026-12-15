@@ -1,1111 +1,354 @@
 <template>
-  <div class="app-container content-page">
-    <!-- 顶部 3 张 KPI 概览卡 -->
-    <el-row :gutter="16" class="kpi-row">
-      <el-col :xs="24" :sm="8">
-        <div class="kpi-card">
-          <div class="kpi-label">公告总数</div>
-          <div class="kpi-value">{{ stats.total ?? 0 }}</div>
-          <div class="kpi-sub">覆盖开班通知与学院动态</div>
-        </div>
-      </el-col>
-      <el-col :xs="24" :sm="8">
-        <div class="kpi-card">
-          <div class="kpi-label">展示中公告</div>
-          <div class="kpi-value kpi-value--success">{{ stats.active ?? 0 }}</div>
-          <div class="kpi-sub">实时同步小程序端展示</div>
-        </div>
-      </el-col>
-      <el-col :xs="24" :sm="8">
-        <div class="kpi-card">
-          <div class="kpi-label">展示中置顶公告</div>
-          <div class="kpi-value kpi-value--warning">{{ stats.pinned ?? 0 }}</div>
-          <div class="kpi-sub">优先展示于首页通知区</div>
-        </div>
-      </el-col>
-    </el-row>
-
-    <!-- 主列表卡片 -->
-    <div class="panel-card">
-      <div class="panel-header">
-        <div class="pill-tabs">
-          <button
-            type="button"
-            :class="['pill-tab', { 'is-active': !queryParams.category }]"
-            @click="selectCategory(undefined)"
-          >
-            全部
-          </button>
-          <button
-            v-for="item in categories"
-            :key="item.code"
-            type="button"
-            :class="['pill-tab', { 'is-active': queryParams.category === item.code }]"
-            @click="selectCategory(item.code)"
-          >
-            {{ item.name }}
-          </button>
-        </div>
-
-        <div class="panel-header-right">
-          <el-select
-            v-model="queryParams.phase"
-            clearable
-            placeholder="全部状态"
-            style="width: 125px"
-            @change="handleQuery"
-          >
-            <el-option v-for="(label, key) in phases" :key="key" :label="label" :value="key" />
-          </el-select>
-          <el-input
-            v-model="queryParams.title"
-            placeholder="搜索公告标题..."
-            clearable
-            size="small"
-            class="inline-search"
-            @keyup.enter="handleQuery"
-            @clear="handleQuery"
-          >
-            <template #prefix>
-              <el-icon><Search /></el-icon>
-            </template>
-          </el-input>
-          <el-button
-            plain
-            icon="Setting"
-            @click="openCategoryManager"
-            v-hasPermi="['business:content:notice:edit']"
-          >
-            分类管理
-          </el-button>
-          <el-button
-            type="primary"
-            icon="Plus"
-            class="brand-primary-btn"
-            @click="handleAdd"
-            v-hasPermi="['business:content:notice:add']"
-          >
-            发布公告
-          </el-button>
-        </div>
-      </div>
-
-      <el-table v-loading="loading" :data="noticeList" class="modern-table">
-        <el-table-column label="公告标题与内容摘要" min-width="310">
-          <template #default="{ row }">
-            <div class="notice-title-cell">
-              <div class="notice-title-line">
-                <span v-if="row.isTop === 1" class="top-badge">置顶</span>
-                <span class="notice-title-text">{{ row.title }}</span>
-              </div>
-              <div v-if="row.summary" class="notice-summary-text">{{ row.summary }}</div>
-            </div>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="分类" width="120">
-          <template #default="{ row }">
-            <span class="category-pill">{{ row.categoryName || categoryLabel(row.category) }}</span>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="发布时间" width="150">
-          <template #default="{ row }">
-            <span class="time-text">{{ row.publishTime ? formatShortTime(row.publishTime) : '-' }}</span>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="有效期至" width="156">
-          <template #default="{ row }">
-            <span class="time-text">{{ row.expireTime ? formatShortTime(row.expireTime) : '长期有效' }}</span>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="状态" width="100">
-          <template #default="{ row }">
-            <span :class="['status-dot', row.phase === 'active' ? 'is-active' : 'is-disabled']">
-              <i class="dot" />
-              {{ phases[row.phase || 'draft'] }}
-            </span>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="操作" width="144" fixed="right">
-          <template #default="{ row }">
-            <div class="action-links">
-              <button
-                type="button"
-                class="op-link op-primary"
-                @click="handleUpdate(row)"
-                v-hasPermi="['business:content:notice:edit']"
-              >
-                编辑
-              </button>
-              <button
-                type="button"
-                :class="['op-link', row.status === '1' ? 'op-warning' : 'op-success']"
-                @click="handleTogglePublish(row)"
-                v-hasPermi="['business:content:notice:edit']"
-              >
-                {{ row.status === '1' ? '撤回' : '发布' }}
-              </button>
-              <button
-                type="button"
-                class="op-link op-danger"
-                @click="handleDelete(row)"
-                v-hasPermi="['business:content:notice:remove']"
-              >
-                删除
-              </button>
-            </div>
-          </template>
-        </el-table-column>
-      </el-table>
-
-      <div class="panel-footer">
-        <span class="record-count">共 {{ total }} 条记录</span>
-        <pagination
-          v-show="total > queryParams.pageSize"
-          :total="total"
-          v-model:page="queryParams.pageNum"
-          v-model:limit="queryParams.pageSize"
-          @pagination="getList"
-        />
-      </div>
-    </div>
-
-    <!-- 新增 / 编辑公告弹窗 -->
-    <el-dialog :title="dialogTitle" v-model="open" width="660px" append-to-body>
-      <el-form ref="formRef" :model="form" :rules="rules" label-position="top">
-        <el-form-item label="公告标题" prop="title">
-          <el-input v-model="form.title" placeholder="请输入公告标题" maxlength="150" show-word-limit />
-        </el-form-item>
-
-        <el-row :gutter="14">
-          <el-col :span="12">
-            <el-form-item label="公告分类" prop="category">
-              <el-select v-model="form.category" placeholder="请选择公告分类" style="width: 100%">
-                <el-option
-                  v-for="item in selectableCategories"
-                  :key="item.code"
-                  :label="item.status === '0' ? `${item.name}（已停用）` : item.name"
-                  :value="item.code!"
-                  :disabled="item.status === '0' && item.code !== form.category"
-                />
-              </el-select>
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="首页置顶展示" prop="isTop">
-              <el-switch
-                v-model="form.isTop"
-                :active-value="1"
-                :inactive-value="0"
-                active-text="置顶优先轮播"
-                inactive-text="普通"
-              />
-            </el-form-item>
-          </el-col>
-        </el-row>
-
-        <el-form-item label="发布方式">
-          <el-radio-group v-model="form.publishMode">
-            <el-radio value="draft">存为草稿</el-radio>
-            <el-radio value="now">立即发布</el-radio>
-            <el-radio value="scheduled">定时发布</el-radio>
-            <el-radio v-if="form.phase === 'active'" value="keep">保留原发布时间</el-radio>
-          </el-radio-group>
-        </el-form-item>
-
-        <el-row :gutter="14">
-          <el-col v-if="form.publishMode === 'scheduled'" :span="12">
-            <el-form-item label="定时生效时间（北京时间）">
-              <el-date-picker
-                type="datetime"
-                v-model="form.publishTime"
-                value-format="YYYY-MM-DD HH:mm:ss"
-                placeholder="请选择生效时间"
-                style="width: 100%"
-              />
-            </el-form-item>
-          </el-col>
-          <el-col :span="form.publishMode === 'scheduled' ? 12 : 24">
-            <el-form-item label="有效期截止时间（留空表示长期有效）" prop="expireTime">
-              <el-date-picker
-                v-model="form.expireTime"
-                type="datetime"
-                value-format="YYYY-MM-DD HH:mm:ss"
-                placeholder="留空表示长期有效"
-                style="width: 100%"
-              />
-            </el-form-item>
-          </el-col>
-        </el-row>
-
-        <el-form-item label="摘要导语（选填，展示在正文上方高亮提示框）" prop="summary">
-          <el-input
-            v-model="form.summary"
-            type="textarea"
-            :rows="2"
-            maxlength="300"
-            show-word-limit
-            placeholder="用一两句话概括公告要点"
-          />
-        </el-form-item>
-
-        <el-form-item label="公告完整正文" prop="content">
-          <el-input
-            v-model="form.content"
-            type="textarea"
-            :rows="6"
-            placeholder="请输入公告完整正文内容（支持换行分段）"
-          />
-        </el-form-item>
-      </el-form>
-
-      <template #footer>
-        <el-button @click="open = false">取 消</el-button>
-        <el-button type="primary" class="brand-primary-btn" :loading="submitting" @click="submitForm">保 存</el-button>
+  <div class="ops-page">
+    <Workspace
+      title="公告管理"
+      :columns="['公告标题', '分类', '发布时间', '截止时间', '状态']"
+      :widths="['', '14%', '17%', '17%', '11%']"
+      action-width="192px"
+      v-model:page="page"
+      v-model:size="size"
+      :total="total"
+      :loading="loading"
+      :busy="busy"
+      :failed="failed"
+      @load="load"
+      @search="search"
+      @reset="clearFilters"
+    >
+      <template #actions>
+        <el-button v-if="can(permission + 'edit')" @click="categoriesOpen = true">管理分类</el-button>
+        <el-button v-if="can(permission + 'add')" type="primary" icon="Plus" @click="edit()">新增公告</el-button>
       </template>
-    </el-dialog>
-
-    <!-- 公告分类管理弹窗 -->
-    <el-dialog title="公告分类管理" v-model="catDialogOpen" width="760px" append-to-body>
-      <div class="cat-add-bar">
-        <el-input
-          v-model="newCatForm.name"
-          placeholder="输入新分类名称（如：活动通知、放假安排）"
-          maxlength="40"
-          clearable
-          style="flex: 1"
-          @keyup.enter="handleCreateCategory"
-        />
-        <el-input
-          v-model="newCatForm.code"
-          placeholder="编码（选填，留空自动生成）"
-          maxlength="30"
-          clearable
-          style="width: 210px"
-          @keyup.enter="handleCreateCategory"
-        />
-        <el-button type="primary" class="brand-primary-btn" :loading="catSubmitting" @click="handleCreateCategory">
-          新增分类
-        </el-button>
-      </div>
-
-      <el-table v-loading="catLoading" :data="categories" class="modern-table" size="small">
-        <el-table-column label="顺序" width="146">
-          <template #default="{ row, $index }">
-            <div class="order-cell">
-              <span class="sort-badge">{{ row.sortOrder }}</span>
-              <div class="order-btns">
-                <el-button
-                  link
-                  type="primary"
-                  icon="Top"
-                  :disabled="catMoving || $index === 0"
-                  @click="handleMoveCategory(row, 'up')"
-                />
-                <el-button
-                  link
-                  type="primary"
-                  icon="Bottom"
-                  :disabled="catMoving || $index === categories.length - 1"
-                  @click="handleMoveCategory(row, 'down')"
-                />
-                <el-button
-                  v-if="$index > 0"
-                  link
-                  type="primary"
-                  size="small"
-                  :disabled="catMoving"
-                  @click="handleMoveCategory(row, 'top')"
-                >
-                  置顶
-                </el-button>
-              </div>
-            </div>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="分类名称" min-width="180">
-          <template #default="{ row }">
-            <el-input
-              v-if="editingCatCode === row.code"
-              v-model="editingCatName"
-              size="small"
-              maxlength="40"
-              @keyup.enter="handleSaveCategoryEdit(row)"
-            />
-            <span v-else class="cat-name-text">{{ row.name }}</span>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="编码" prop="code" width="130" />
-
-        <el-table-column label="公告数量" width="110" align="center">
-          <template #default="{ row }">
-            <button
-              v-if="(row.noticeCount ?? 0) > 0"
-              type="button"
-              class="op-link op-primary"
-              title="点击查看该分类下的公告"
-              @click="viewCategoryNotices(row)"
+      <template #filters>
+        <el-input v-model.trim="query.title" placeholder="搜索公告标题" clearable @clear="search" />
+        <el-select v-model="query.category" clearable placeholder="全部分类" @change="search">
+          <el-option v-for="c in categories" :key="c.code" :value="c.code!" :label="c.name" />
+        </el-select>
+        <el-select v-model="query.phase" clearable placeholder="全部状态" @change="search">
+          <el-option v-for="(v, k) in phases" :key="k" :value="k" :label="v" />
+        </el-select>
+        <el-checkbox v-model="query.isTop" :true-value="1" :false-value="0" @change="filterTop">仅置顶</el-checkbox>
+      </template>
+      <tr v-for="row in rows" :key="row.id">
+        <td>
+          <span class="ops-name"><span v-if="row.isTop" class="pinned">置顶</span>{{ row.title }}</span>
+        </td>
+        <td data-label="分类">{{ row.categoryName }}</td>
+        <td data-label="发布时间">{{ row.publishTime?.slice(0, 16) || '—' }}</td>
+        <td data-label="截止时间">{{ row.expireTime?.slice(0, 16) || '长期有效' }}</td>
+        <td data-label="状态">
+          <span class="ops-status" :class="{ live: row.phase === 'active', wait: row.phase === 'pending' }">{{
+            phases[row.phase || 'draft']
+          }}</span>
+        </td>
+        <td>
+          <div class="ops-actions">
+            <el-button v-if="editable" link type="primary" @click="edit(row)">编辑</el-button>
+            <el-button
+              v-if="can(permission + 'edit') && (row.phase !== 'expired' || editable)"
+              link
+              @click="toggle(row)"
+              >{{ row.phase === 'expired' ? '重新发布' : row.phase === 'draft' ? '发布' : '撤回' }}</el-button
             >
-              {{ row.noticeCount }} 条
-            </button>
-            <span v-else class="text-muted">0 条</span>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="状态" width="90" align="center">
-          <template #default="{ row }">
-            <el-switch
-              :model-value="row.status === '1'"
-              size="small"
-              @change="(val) => handleToggleCategoryStatus(row, !!val)"
-            />
-          </template>
-        </el-table-column>
-
-        <el-table-column label="操作" width="128" fixed="right">
-          <template #default="{ row }">
-            <div class="action-links">
-              <template v-if="editingCatCode === row.code">
-                <button type="button" class="op-link op-primary" @click="handleSaveCategoryEdit(row)">保存</button>
-                <button type="button" class="op-link" @click="editingCatCode = ''">取消</button>
-              </template>
-              <template v-else>
-                <button type="button" class="op-link op-primary" @click="startEditCategory(row)">改名</button>
-                <el-tooltip
-                  v-if="(row.noticeCount ?? 0) > 0"
-                  :content="`该分类下还有 ${row.noticeCount} 条公告，需先修改或删除对应公告后再删除`"
-                  placement="top"
-                >
-                  <button type="button" class="op-link op-disabled" disabled>删除</button>
-                </el-tooltip>
-                <button v-else type="button" class="op-link op-danger" @click="handleDeleteCategory(row)">删除</button>
-              </template>
-            </div>
-          </template>
-        </el-table-column>
-      </el-table>
+            <el-dropdown v-if="can(permission + 'remove') || can(permission + 'query')" trigger="click">
+              <el-button link aria-label="更多操作" icon="MoreFilled" />
+              <template #dropdown
+                ><el-dropdown-menu>
+                  <el-dropdown-item v-if="can(permission + 'query')" @click="preview = row">预览</el-dropdown-item>
+                  <el-dropdown-item
+                    v-if="can(permission + 'remove')"
+                    @click="remove(row.title, () => delNotice(row.id!))"
+                    >删除</el-dropdown-item
+                  >
+                </el-dropdown-menu></template
+              >
+            </el-dropdown>
+          </div>
+        </td>
+      </tr>
+    </Workspace>
+    <EditorPanel
+      v-model="open"
+      :value="form"
+      :busy="busy"
+      :title="form.id ? '编辑公告' : '新增公告'"
+      :save-label="saveLabel"
+      @save="submit"
+      :width="660"
+    >
+      <el-form-item label="公告标题" required
+        ><el-input v-model="form.title" maxlength="150" clearable
+      /></el-form-item>
+      <div class="ops-grid">
+        <el-form-item label="公告分类" required
+          ><el-select v-model="form.category" placeholder="请选择分类">
+            <el-option
+              v-for="c in categories"
+              :key="c.code"
+              :value="c.code!"
+              :disabled="c.status !== '1'"
+              :label="c.name + (c.status !== '1' ? '（停用）' : '')"
+            /> </el-select
+        ></el-form-item>
+        <el-form-item label="展示顺序"
+          ><el-checkbox v-model="form.isTop" :true-value="1" :false-value="0">置顶</el-checkbox></el-form-item
+        >
+      </div>
+      <el-form-item label="正文" required
+        ><el-input v-model="form.content" type="textarea" :autosize="{ minRows: 6, maxRows: 14 }"
+      /></el-form-item>
+      <el-form-item label="摘要"
+        ><el-input v-model="form.summary" type="textarea" :rows="2" maxlength="300"
+      /></el-form-item>
+      <el-form-item label="发布方式">
+        <el-radio-group v-model="form.publishMode">
+          <el-radio v-if="form.phase === 'active'" value="keep">保留发布时间</el-radio>
+          <el-radio value="draft">草稿</el-radio><el-radio value="now">立即发布</el-radio
+          ><el-radio value="scheduled">定时发布</el-radio>
+        </el-radio-group>
+      </el-form-item>
+      <div class="ops-grid">
+        <el-form-item v-if="form.publishMode === 'scheduled'" label="发布时间" required>
+          <el-date-picker
+            v-model="form.publishTime"
+            type="datetime"
+            :disabled-date="pastDay"
+            :editable="false"
+            value-format="YYYY-MM-DD HH:mm:ss"
+            format="YYYY-MM-DD HH:mm"
+            placeholder="选择发布时间"
+          />
+        </el-form-item>
+        <el-form-item label="截止时间"
+          ><el-date-picker
+            v-model="form.expireTime"
+            type="datetime"
+            :disabled-date="pastDay"
+            :editable="false"
+            value-format="YYYY-MM-DD HH:mm:ss"
+            format="YYYY-MM-DD HH:mm"
+            placeholder="长期有效"
+            clearable
+        /></el-form-item>
+      </div>
+      <template #footer><el-button @click="preview = form">预览</el-button></template>
+    </EditorPanel>
+    <el-dialog
+      :model-value="!!preview"
+      width="min(92vw,410px)"
+      title="公告预览"
+      append-to-body
+      @close="preview = null"
+    >
+      <article v-if="preview" class="preview">
+        <h2>{{ preview.title || '公告标题' }}</h2>
+        <div class="ops-muted">{{ categoryName(preview.category) }} {{ preview.publishTime?.slice(0, 16) }}</div>
+        <p>{{ preview.content || preview.summary }}</p>
+      </article>
     </el-dialog>
+    <el-drawer
+      v-model="categoriesOpen"
+      class="ops ops-panel"
+      title="管理公告分类"
+      size="min(540px,100vw)"
+      append-to-body
+      :before-close="dismissCategories"
+      @closed="resetCategory"
+    >
+      <div v-loading="busy">
+        <div class="ops-line">
+          <el-input v-model="cat.name" maxlength="40" placeholder="分类名称" clearable @keyup.enter="saveCat" />
+          <el-button v-if="cat.code" @click="resetCategory">取消</el-button>
+          <el-button type="primary" @click="saveCat">{{ cat.code ? '保存' : '添加' }}</el-button>
+        </div>
+        <div class="cat" v-for="(c, i) in categories" :key="c.code">
+          <div class="ops-between">
+            <h3>{{ c.name }}</h3>
+            <span class="ops-muted">{{ c.noticeCount || 0 }} 条公告 · {{ c.status === '1' ? '启用' : '停用' }}</span>
+          </div>
+          <div class="ops-between">
+            <RowOrder
+              :first="!i"
+              :last="i === categories.length - 1"
+              @move="(d: Direction) => run(() => moveNoticeCategory(c.code!, d), '')"
+            />
+            <div class="ops-actions">
+              <el-button link type="primary" @click="cat = { ...c }">改名</el-button>
+              <el-button link @click="toggleCat(c)">{{ c.status === '1' ? '停用' : '启用' }}</el-button>
+              <el-button link :disabled="!!c.noticeCount" @click="remove(c.name, () => delNoticeCategory(c.code!))"
+                >删除</el-button
+              >
+            </div>
+          </div>
+        </div>
+      </div>
+    </el-drawer>
   </div>
 </template>
-
 <script setup lang="ts" name="ContentNotice">
+import { ref, computed, onDeactivated } from '@vue/runtime-core'
 import {
-  addNotice,
-  addNoticeCategory,
-  changeNoticeStatus,
-  contentStats,
-  delNotice,
-  delNoticeCategory,
-  getNotice,
-  listNoticeCategories,
   listNotices,
-  moveNoticeCategory,
+  listNoticeCategories,
+  getNotice,
+  addNotice,
   updateNotice,
-  updateNoticeCategory
+  delNotice,
+  changeNoticeStatus,
+  addNoticeCategory,
+  updateNoticeCategory,
+  moveNoticeCategory,
+  delNoticeCategory
 } from '@/api/content'
 import type { CmsNotice, CmsNoticeCategory, NoticeQueryParams } from '@/types/api/content'
+import type { Direction } from '@/components/Operations/workspace'
+import RowOrder from '@/components/Operations/RowOrder.vue'
+import Workspace from '@/components/Operations/Workspace.vue'
+import EditorPanel from '@/components/Operations/EditorPanel.vue'
 
-const phases: Record<string, string> = { draft: '未发布', pending: '待生效', active: '展示中', expired: '已过期' }
+import { can, confirmAction, invalid, useWorkspace, nowBJ, pastDay, protectChanges } from '@/components/Operations/workspace'
+const permission = 'business:content:notice:'
+const editable = can(permission + 'edit', permission + 'query')
+const phases: Record<string, string> = { draft: '草稿', active: '已发布', pending: '待发布', expired: '已过期' }
 const categories = ref<CmsNoticeCategory[]>([])
-const catDialogOpen = ref(false)
-const catLoading = ref(false)
-const catSubmitting = ref(false)
-const catMoving = ref(false)
-const newCatForm = reactive({ name: '', code: '' })
-const editingCatCode = ref('')
-const editingCatName = ref('')
-
-const selectableCategories = computed(() =>
-  categories.value.filter((c) => c.status === '1' || c.code === form.value.category)
+const preview = ref<CmsNotice | null>(null)
+const categoryName = (key: string) => categories.value.find((c) => c.code === key)?.name
+const categoriesOpen = ref(false)
+onDeactivated(() => {
+  preview.value = null
+  categoriesOpen.value = false
+})
+async function options() {
+  categories.value = (await listNoticeCategories()).data || []
+}
+const {
+  query,
+  open,
+  beginEdit,
+  rows,
+  page,
+  size,
+  total,
+  loading,
+  busy,
+  failed,
+  load,
+  search,
+  reset: clearFilters,
+  run,
+  remove
+} = useWorkspace(listNotices, (): NoticeQueryParams => ({}), options)
+function filterTop(v: unknown) {
+  if (!v) query.value.isTop = undefined
+  search()
+}
+const cat = ref<CmsNoticeCategory>({ name: '' })
+const leaveCategories = protectChanges(() => {
+  const original = cat.value.code ? categoryName(cat.value.code) : ''
+  return categoriesOpen.value && cat.value.name.trim() !== (original || '')
+})
+async function dismissCategories(done: () => void) {
+  if (!busy.value && (await leaveCategories())) done()
+}
+function resetCategory() {
+  cat.value = { name: '' }
+}
+function saveCat() {
+  const name = cat.value.name.trim()
+  if (!name) return invalid('请填写分类名称')
+  const { code, status } = cat.value
+  return run(async () => {
+    await (code ? updateNoticeCategory(code, { name, status }) : addNoticeCategory({ name, status: '1' }))
+    resetCategory()
+  })
+}
+async function toggleCat(c: CmsNoticeCategory) {
+  if (c.status === '1' && !(await confirmAction('停用后不能在此分类发布公告，已发布的公告会继续展示。', '停用')))
+    return
+  return run(async () => {
+    await updateNoticeCategory(c.code!, { name: c.name, status: c.status === '1' ? '0' : '1' })
+    resetCategory()
+  })
+}
+const blank = (): CmsNotice => ({ title: '', content: '', category: '', status: '0', isTop: 0, publishMode: 'draft' })
+const form = ref(blank())
+const saveLabel = computed(() =>
+  form.value.publishMode === 'draft'
+    ? '保存草稿'
+    : form.value.publishMode === 'now'
+      ? '发布'
+      : form.value.publishMode === 'scheduled'
+        ? '定时发布'
+        : '保存'
 )
-
-const { proxy } = getCurrentInstance() as any
-
-const loading = ref(false)
-const submitting = ref(false)
-const open = ref(false)
-const dialogTitle = ref('')
-const total = ref(0)
-const noticeList = ref<CmsNotice[]>([])
-const formRef = ref()
-
-const queryParams = reactive<NoticeQueryParams>({
-  pageNum: 1,
-  pageSize: 20,
-  title: undefined,
-  category: undefined,
-  status: undefined
-})
-
-const createDefaultForm = (): CmsNotice => ({
-  id: undefined,
-  title: '',
-  category: categories.value.find((c) => c.status === '1')?.code || 'class_open',
-  summary: '',
-  content: '',
-  isTop: 0,
-  publishTime: undefined,
-  expireTime: undefined,
-  publishMode: 'draft',
-  status: '0'
-})
-
-const form = ref<CmsNotice>(createDefaultForm())
-const stats = ref<Record<string, any>>({})
-
-const rules = {
-  title: [{ required: true, message: '公告标题不能为空', trigger: 'blur' }],
-  category: [{ required: true, message: '请选择公告分类', trigger: 'change' }],
-  content: [{ required: true, message: '公告正文不能为空', trigger: 'blur' }]
-}
-
-function categoryLabel(category?: string) {
-  return categories.value.find((i) => i.code === category)?.name || category || '-'
-}
-
-function formatShortTime(val?: string) {
-  if (!val) return '-'
-  return proxy.parseTime(val, '{y}-{m}-{d} {h}:{i}') || val
-}
-
-async function loadCategories() {
-  catLoading.value = true
-  try {
-    const res = await listNoticeCategories()
-    categories.value = res.data || []
-  } finally {
-    catLoading.value = false
-  }
-}
-
-function openCategoryManager() {
-  editingCatCode.value = ''
-  newCatForm.name = ''
-  newCatForm.code = ''
-  catDialogOpen.value = true
-  loadCategories()
-}
-
-function viewCategoryNotices(row: CmsNoticeCategory) {
-  catDialogOpen.value = false
-  selectCategory(row.code)
-}
-
-async function handleCreateCategory() {
-  const name = newCatForm.name.trim()
-  if (!name) {
-    proxy.$modal.msgWarning('请输入分类名称')
-    return
-  }
-  catSubmitting.value = true
-  try {
-    await addNoticeCategory({
-      name,
-      code: newCatForm.code.trim() || undefined,
-      status: '1'
-    })
-    proxy.$modal.msgSuccess('公告分类已新增')
-    newCatForm.name = ''
-    newCatForm.code = ''
-    await loadCategories()
-  } finally {
-    catSubmitting.value = false
-  }
-}
-
-function startEditCategory(row: CmsNoticeCategory) {
-  editingCatCode.value = row.code || ''
-  editingCatName.value = row.name || ''
-}
-
-async function handleSaveCategoryEdit(row: CmsNoticeCategory) {
-  if (!row.code) return
-  const name = editingCatName.value.trim()
-  if (!name) {
-    proxy.$modal.msgWarning('分类名称不能为空')
-    return
-  }
-  await updateNoticeCategory(row.code, { name, status: row.status })
-  proxy.$modal.msgSuccess('分类名称已更新')
-  editingCatCode.value = ''
-  await Promise.all([loadCategories(), getList()])
-}
-
-async function handleToggleCategoryStatus(row: CmsNoticeCategory, enabled: boolean) {
-  if (!row.code) return
-  await updateNoticeCategory(row.code, { name: row.name, status: enabled ? '1' : '0' })
-  proxy.$modal.msgSuccess(enabled ? '已启用' : '已停用')
-  await loadCategories()
-}
-
-async function handleMoveCategory(row: CmsNoticeCategory, direction: 'top' | 'up' | 'down') {
-  if (!row.code || catMoving.value) return
-  catMoving.value = true
-  try {
-    await moveNoticeCategory(row.code, direction)
-    await loadCategories()
-  } finally {
-    catMoving.value = false
-  }
-}
-
-async function handleDeleteCategory(row: CmsNoticeCategory) {
-  if (!row.code) return
-  await proxy.$modal.confirm(`确认删除公告分类“${row.name}”吗？`)
-  await delNoticeCategory(row.code)
-  proxy.$modal.msgSuccess('删除成功')
-  if (queryParams.category === row.code) {
-    queryParams.category = undefined
-  }
-  await Promise.all([loadCategories(), getList()])
-}
-
-async function getList() {
-  loading.value = true
-  try {
-    const [res, summary, catRes] = await Promise.all([
-      listNotices(queryParams),
-      contentStats('notice'),
-      listNoticeCategories()
-    ])
-    categories.value = catRes.data || []
-    stats.value = summary.data || {}
-    noticeList.value = res.rows || []
-    total.value = res.total || 0
-  } finally {
-    loading.value = false
-  }
-}
-
-function selectCategory(category?: string) {
-  queryParams.category = category
-  handleQuery()
-}
-
-function handleQuery() {
-  queryParams.pageNum = 1
-  getList()
-}
-
-function handleAdd() {
-  form.value = createDefaultForm()
-  dialogTitle.value = '发布公告'
+async function edit(row?: CmsNotice, republish = false) {
+  const current = beginEdit()
+  const f = row ? (await getNotice(row.id!)).data : undefined
+  if (!current() || (row && !f)) return
+  if (f) {
+    f.publishMode = f.phase === 'active' ? 'keep' : f.phase === 'pending' ? 'scheduled' : republish ? 'now' : 'draft'
+    if (republish || f.phase === 'expired') f.expireTime = undefined
+    form.value = f
+  } else form.value = blank()
   open.value = true
-  nextTick(() => formRef.value?.clearValidate())
 }
-
-async function handleUpdate(row: CmsNotice) {
-  if (!row.id) return
-  const res = await getNotice(row.id)
-  form.value = { ...createDefaultForm(), ...(res.data || {}) }
-  form.value.publishMode =
-    row.phase === 'active'
-      ? 'keep'
-      : row.phase === 'pending'
-        ? 'scheduled'
-        : row.phase === 'expired'
-          ? 'now'
-          : 'draft'
-  dialogTitle.value = '编辑公告'
-  open.value = true
-  nextTick(() => formRef.value?.clearValidate())
-}
-
-async function submitForm() {
-  await formRef.value?.validate()
-  if (form.value.publishMode === 'scheduled' && !form.value.publishTime) return proxy.$modal.msgError('请选择生效时间')
-  form.value.status = form.value.publishMode === 'draft' ? '0' : '1'
-  if (form.value.publishMode === 'now' || form.value.publishMode === 'draft') form.value.publishTime = undefined
-  submitting.value = true
-  try {
-    if (form.value.id) {
-      await updateNotice(form.value)
-      proxy.$modal.msgSuccess('公告已更新')
-    } else {
-      await addNotice(form.value)
-      proxy.$modal.msgSuccess('公告已保存')
-    }
+function submit() {
+  const f = { ...form.value }
+  if (!f.title.trim() || !f.content.trim() || !f.category) return invalid('请填写公告标题、分类和正文')
+  f.status = f.publishMode === 'draft' ? '0' : '1'
+  if (f.status === '1' && !categories.value.some((c) => c.code === f.category && c.status === '1'))
+    return invalid('请选择启用中的公告分类')
+  if (f.publishMode === 'scheduled') {
+    if (!f.publishTime || f.publishTime <= nowBJ()) return invalid('请选择未来的发布时间')
+  } else if (f.publishMode !== 'keep') f.publishTime = undefined
+  if (
+    f.status === '1' &&
+    f.expireTime &&
+    (f.expireTime <= nowBJ() || (f.publishTime && f.expireTime <= f.publishTime))
+  )
+    return invalid('请重新选择截止时间，须晚于当前时间和发布时间')
+  return run(async () => {
+    await (f.id ? updateNotice : addNotice)(f)
     open.value = false
-    await getList()
-  } finally {
-    submitting.value = false
+  })
+}
+async function toggle(row: CmsNotice) {
+  if (row.phase === 'expired' || (row.phase === 'draft' && row.expireTime && row.expireTime <= nowBJ())) {
+    if (!editable) return invalid('原截止时间已过，请联系有编辑权限的人员更新公告')
+    return edit(row, true)
   }
+  const draft = row.phase === 'draft',
+    verb = draft ? '立即发布' : '撤回'
+  if (await confirmAction(verb + '“' + row.title + '”？', verb))
+    return run(() => changeNoticeStatus(row.id!, draft ? '1' : '0'), draft ? '已发布' : '已撤回')
 }
-
-async function handleTogglePublish(row: CmsNotice) {
-  const targetStatus = row.status === '1' ? '0' : '1'
-  const action = targetStatus === '1' ? '发布' : '撤回'
-  await proxy.$modal.confirm(`确认要「${action}」公告“${row.title}”吗？`)
-  await changeNoticeStatus(row.id!, targetStatus)
-  proxy.$modal.msgSuccess(`已${action}`)
-  await getList()
-}
-
-async function handleDelete(row: CmsNotice) {
-  if (!row.id) return
-  await proxy.$modal.confirm(`确认删除公告“${row.title}”吗？`)
-  await delNotice([row.id])
-  proxy.$modal.msgSuccess('删除成功')
-  await getList()
-}
-
-onMounted(getList)
 </script>
-
-<style scoped lang="scss">
-.content-page {
-  background: #f5f7fa;
-  min-height: calc(100vh - 84px);
-  padding: 18px 20px;
+<style scoped>
+.preview {
+  max-height: 62vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
 }
-
-.mt-10 {
-  margin-top: 10px;
+.preview h2 {
+  font-size: 19px;
+  margin: 0 0 12px;
+  color: var(--el-text-color-primary);
 }
-
-.kpi-row {
-  margin-bottom: 14px;
+.preview p {
+  white-space: pre-wrap;
+  line-height: 1.8;
+  font-size: 15px;
 }
-
-.kpi-card {
-  background: #ffffff;
-  border: 1px solid #eaedf2;
-  border-radius: 10px;
-  padding: 16px 20px;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.02);
-}
-
-.kpi-label {
-  font-size: 12px;
-  color: #86909c;
-  margin-bottom: 8px;
-}
-
-.kpi-value {
-  font-size: 26px;
-  font-weight: 700;
-  color: #1d2129;
-  line-height: 1.25;
-  margin-bottom: 4px;
-
-  &--success {
-    color: #10b981;
-  }
-
-  &--warning {
-    color: #f59e0b;
-  }
-}
-
-.kpi-sub {
-  font-size: 12px;
-  color: #a9b2be;
-}
-
-.panel-card {
-  background: #ffffff;
-  border: 1px solid #eaedf2;
-  border-radius: 10px;
-  padding: 18px 20px;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.02);
-}
-
-.panel-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-
-.panel-header-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.pill-tabs {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.pill-tab {
-  border: none;
-  background: #f2f3f5;
-  color: #4e5969;
-  font-size: 12.5px;
-  padding: 6px 14px;
-  border-radius: 999px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-
-  &:hover {
-    color: #1677ff;
-    background: #e6f4ff;
-  }
-
-  &.is-active {
-    background: #1677ff;
-    color: #ffffff;
-    font-weight: 500;
-  }
-}
-
-.inline-search {
-  width: 190px;
-}
-
-.brand-primary-btn {
-  --el-button-bg-color: #1677ff;
-  --el-button-border-color: #1677ff;
-  --el-button-hover-bg-color: #4096ff;
-  --el-button-hover-border-color: #4096ff;
-  --el-button-active-bg-color: #0958d9;
-  border-radius: 6px;
-  font-weight: 500;
-}
-
-.modern-table {
-  :deep(.el-table__header-wrapper th) {
-    background: #fafbfc;
-    color: #86909c;
-    font-weight: 500;
-    font-size: 12px;
-    padding: 10px 0;
-    border-bottom: 1px solid #eef0f4;
-  }
-
-  :deep(.el-table__row td) {
-    padding: 13px 0;
-    border-bottom: 1px solid #f2f3f5;
-  }
-}
-
-.notice-title-cell {
-  line-height: 1.5;
-}
-
-.notice-title-line {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.top-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: #fff2e8;
-  color: #d4380d;
-  font-size: 11px;
-  font-weight: 600;
-  flex-shrink: 0;
-}
-
-.notice-title-text {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: #1d2129;
-}
-
-.notice-summary-text {
-  margin-top: 2px;
-  font-size: 12px;
-  color: #86909c;
-  display: -webkit-box;
-  -webkit-line-clamp: 1;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.category-pill {
-  display: inline-block;
-  padding: 2px 10px;
-  border-radius: 5px;
-  font-size: 12px;
-  font-weight: 500;
-  background: #eff6ff;
-  color: #2563eb;
-}
-
-.time-text {
-  font-size: 12.5px;
-  color: #86909c;
-  font-variant-numeric: tabular-nums;
-}
-
-.status-dot {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  font-weight: 500;
-
-  .dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    display: inline-block;
-  }
-
-  &.is-active {
-    color: #10b981;
-
-    .dot {
-      background: #10b981;
-    }
-  }
-
-  &.is-disabled {
-    color: #86909c;
-
-    .dot {
-      background: #c9cdd4;
-    }
-  }
-}
-
-.action-links {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.op-link {
-  border: none;
-  background: transparent;
-  padding: 0;
+.pinned {
+  color: #225dc4;
+  margin-right: 9px;
   font-size: 13px;
-  cursor: pointer;
-
-  &:hover {
-    opacity: 0.78;
-  }
-
-  &.op-primary {
-    color: #1677ff;
-  }
-
-  &.op-warning {
-    color: #f59e0b;
-  }
-
-  &.op-success {
-    color: #10b981;
-  }
-
-  &.op-danger {
-    color: #f43f5e;
-  }
-
-  &.op-disabled {
-    color: #c0c4cc;
-    cursor: not-allowed;
-
-    &:hover {
-      opacity: 1;
-    }
-  }
 }
-
-.text-muted {
-  color: #94a3b8;
-  font-size: 12.5px;
+.cat {
+  border-top: 1px solid var(--rule);
+  padding: 16px 0;
 }
-
-.panel-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 14px;
-}
-
-.record-count {
-  font-size: 12px;
-  color: #86909c;
-}
-
-.cat-add-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 14px;
-}
-
-.order-cell {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.sort-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  background: #edf4ff;
-  color: #1677ff;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.order-btns {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.cat-name-text {
-  font-weight: 500;
-  color: #1d2129;
-}
-
-/* ==================== 右侧实时手机预览 ==================== */
-.live-preview-pane {
-  background: #f8fafc;
-  border: 1px solid #ebeef5;
-  border-radius: 12px;
-  padding: 14px 10px;
-
-  &__label {
-    text-align: center;
-    font-size: 12.5px;
-    font-weight: 600;
-    color: #475569;
-    margin-bottom: 10px;
-  }
-}
-
-.sim-scene-tag {
-  font-size: 11px;
-  font-weight: 600;
-  color: #64748b;
-  margin-bottom: 6px;
-}
-
-.sim-notice-strip {
-  background: #ffffff;
-  border: 1px solid #edf0f5;
-  border-radius: 8px;
-  padding: 7px 10px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-
-  .strip-tag {
-    flex-shrink: 0;
-    padding: 1px 6px;
-    border-radius: 4px;
-    background: #e6f4ff;
-    color: #1677ff;
-    font-size: 10px;
-    font-weight: 600;
-
-    &.is-top {
-      background: #fff2e8;
-      color: #d4380d;
-    }
-  }
-
-  .strip-title {
-    flex: 1;
-    font-size: 11.5px;
-    color: #1d2129;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .strip-more {
-    flex-shrink: 0;
-    font-size: 10.5px;
-    color: #86909c;
-  }
-}
-
-.sim-notice-article {
-  background: #ffffff;
-  border: 1px solid #eaedf2;
-  border-radius: 12px;
-  padding: 14px;
-
-  &__badges {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-bottom: 8px;
-
-    .top-tag {
-      padding: 1px 6px;
-      border-radius: 4px;
-      background: #fff2e8;
-      color: #d4380d;
-      font-size: 10px;
-      font-weight: 600;
-    }
-
-    .cat-tag {
-      padding: 1px 6px;
-      border-radius: 4px;
-      background: #e6f4ff;
-      color: #1677ff;
-      font-size: 10px;
-    }
-  }
-
-  &__title {
-    font-size: 15px;
-    font-weight: 700;
-    color: #1d2129;
-    line-height: 1.45;
-  }
-
-  &__meta {
-    margin-top: 8px;
-    padding-bottom: 10px;
-    border-bottom: 1px solid #f2f3f5;
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    font-size: 11px;
-    color: #86909c;
-  }
-
-  &__summary {
-    margin-top: 10px;
-    padding: 8px 10px;
-    border-radius: 8px;
-    background: #f7f8fa;
-    border-left: 3px solid #1677ff;
-    font-size: 11.5px;
-    line-height: 1.6;
-    color: #4e5969;
-
-    .sum-label {
-      font-size: 10.5px;
-      font-weight: 700;
-      color: #1677ff;
-      margin-bottom: 2px;
-    }
-  }
-
-  &__body {
-    margin-top: 12px;
-    font-size: 12.5px;
-    line-height: 1.8;
-    color: #1d2129;
-    white-space: pre-wrap;
-  }
+.cat .ops-between + .ops-between {
+  margin-top: 10px;
 }
 </style>

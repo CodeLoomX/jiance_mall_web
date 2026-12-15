@@ -34,22 +34,23 @@ const classObj = computed(() => ({
   mobile: device.value === 'mobile'
 }))
 
-const { width, height } = useWindowSize()
-const WIDTH = 992 // refer to Bootstrap's responsive design
-
-watch(() => device.value, () => {
-  if (device.value === 'mobile' && sidebar.value.opened) {
-    useAppStore().closeSideBar({ withoutAnimation: false })
-  }
-})
-
-watchEffect(() => {
-  if (width.value - 1 < WIDTH) {
-    useAppStore().toggleDevice('mobile')
-    useAppStore().closeSideBar({ withoutAnimation: true })
+const { width } = useWindowSize()
+const route = useRoute()
+const app = useAppStore()
+// 移动端导航的开合不覆盖桌面端偏好。
+let desktopOpen = app.sidebar.opened
+watch(() => width.value < 992, (mobile: boolean) => {
+  if (mobile) {
+    desktopOpen = app.sidebar.opened
+    app.toggleDevice('mobile')
+    app.closeSideBar({ withoutAnimation: true })
   } else {
-    useAppStore().toggleDevice('desktop')
+    app.toggleDevice('desktop')
+    app.sidebar.opened = desktopOpen
   }
+}, { immediate: true })
+watch(() => route.fullPath, () => {
+  if (device.value === 'mobile' && sidebar.value.opened) handleClickOutside()
 })
 
 function handleClickOutside(): void {

@@ -1,728 +1,374 @@
 <template>
-  <div class="app-container business-page">
-    <div class="panel-card">
-      <div class="panel-header">
-        <span class="panel-title">开班计划</span>
-
-        <div class="panel-header-right">
-          <el-date-picker
-            v-model="queryParams.month"
-            type="month"
-            value-format="YYYY-MM"
-            size="small"
-            placeholder="开班月份"
-            @change="handleQuery"
-          />
-          <el-select
-            v-model="queryParams.courseId"
-            placeholder="全部课程"
-            clearable
-            size="small"
-            class="inline-course-select"
-            @change="handleQuery"
-          >
-            <el-option v-for="c in courseOptions" :key="c.id" :label="c.name" :value="c.id" />
-          </el-select>
-          <el-select
-            v-model="queryParams.enrollStatus"
-            placeholder="全部状态"
-            clearable
-            size="small"
-            class="inline-status-select"
-            @change="handleQuery"
-          >
-            <el-option label="招生中" value="open" />
-            <el-option label="即将满班" value="nearly_full" />
-            <el-option label="已满班" value="full" />
-            <el-option label="已截止" value="closed" />
-          </el-select>
-          <el-input
-            v-model="queryParams.scheduleName"
-            placeholder="搜索班期或课程..."
-            clearable
-            size="small"
-            class="inline-search"
-            @keyup.enter="handleQuery"
-            @clear="handleQuery"
-          >
-            <template #prefix>
-              <el-icon><Search /></el-icon>
-            </template>
-          </el-input>
-          <el-button
-            type="primary"
-            icon="Plus"
-            class="brand-primary-btn"
-            @click="handleAdd"
-            v-hasPermi="['business:course:schedule:add']"
-          >
-            新增班期
-          </el-button>
-        </div>
-      </div>
-
-      <el-table v-loading="loading" :data="scheduleList" class="modern-table">
-        <el-table-column label="班期" prop="scheduleName" min-width="150">
-          <template #default="{ row }">
-            <span class="schedule-name">{{ row.scheduleName }}</span>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="所属课程" prop="courseName" min-width="150">
-          <template #default="{ row }">
-            <span class="cell-text">{{ row.courseName || '-' }}</span>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="开班时间" prop="startDate" width="154">
-          <template #default="{ row }">
-            <span class="date-text">{{ row.startDate }} {{ row.startTime?.slice(0, 5) || '时刻待定' }}</span>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="报名截止" prop="deadline" width="154">
-          <template #default="{ row }">
-            <span class="date-text">{{ row.deadline ? row.deadline.slice(0, 16) : '待补充' }}</span>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="地点" prop="location" min-width="170" show-overflow-tooltip>
-          <template #default="{ row }">
-            <span class="cell-text">{{ row.location }}</span>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="占位 / 容量" width="104">
-          <template #default="{ row }">
-            <span class="quota-text">{{ row.enrolledCount ?? 0 }} / {{ row.capacity }}</span>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="状态" width="136">
-          <template #default="{ row }">
-            <span :class="['status-dot', enrollStatusClass(row.enrollStatus)]">
-              <i class="dot" />
-              {{ row.unavailableReason || enrollStatusLabel(row.enrollStatus) }}
-            </span>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="操作" width="202" fixed="right">
-          <template #default="{ row }">
-            <div class="action-links">
-              <button
-                type="button"
-                class="op-link op-primary"
-                @click="handleViewStudents(row)"
-                v-hasPermi="['business:course:schedule:students']"
-              >
-                学员
-              </button>
-              <button
-                type="button"
-                class="op-link op-primary"
-                @click="copySchedule(row)"
-                v-hasPermi="['business:course:schedule:add']"
-              >
-                复制
-              </button>
-              <button
-                type="button"
-                class="op-link op-primary"
-                @click="handleUpdate(row)"
-                v-hasPermi="['business:course:schedule:edit']"
-              >
-                编辑
-              </button>
-              <button
-                type="button"
-                class="op-link op-danger"
-                @click="handleDelete(row)"
-                v-hasPermi="['business:course:schedule:remove']"
-              >
-                删除
-              </button>
-            </div>
-          </template>
-        </el-table-column>
-      </el-table>
-
-      <div class="panel-footer">
-        <span class="record-count">共 {{ total }} 条记录</span>
-        <pagination
-          v-show="total > queryParams.pageSize"
-          :total="total"
-          v-model:page="queryParams.pageNum"
-          v-model:limit="queryParams.pageSize"
-          @pagination="getList"
+  <div class="ops-page">
+    <Workspace
+      title="开班计划"
+      :columns="['班期 / 课程', '开班时间', '上课地点', '已占 / 名额', '报名状态']"
+      :widths="['', '17%', '17%', '13%', '15%']"
+      action-width="239px"
+      v-model:page="page"
+      v-model:size="size"
+      :total="total"
+      :loading="loading"
+      :busy="busy"
+      :failed="failed"
+      @load="load"
+      @search="search"
+      @reset="clearFilters"
+    >
+      <template #actions>
+        <el-button v-if="can(permission + 'add')" type="primary" icon="Plus" @click="edit()">新增班期</el-button>
+      </template>
+      <template #filters>
+        <el-input
+          v-model.trim="query.scheduleName"
+          clearable
+          class="schedule-search"
+          placeholder="搜索班期或课程"
+          @clear="search"
         />
-      </div>
-    </div>
-
-    <!-- 新增 / 编辑班期弹窗（全项必填 + 报名截止早于开班时间实时校验 + 新建隐藏已占名额） -->
-    <el-dialog :title="dialogTitle" v-model="open" width="600px" append-to-body>
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="104px">
-        <el-form-item label="所属课程" prop="courseId">
-          <el-select
-            v-model="form.courseId"
-            :disabled="!!form.enrolledCount"
-            placeholder="请选择关联认证课程"
-            filterable
-            style="width: 100%"
+        <el-select
+          class="ops-wide"
+          v-model="query.courseId"
+          clearable
+          filterable
+          placeholder="全部课程"
+          @change="search"
+        >
+          <el-option v-for="r in courses" :key="r.id" :label="r.name" :value="r.id!" />
+        </el-select>
+        <el-date-picker
+          type="month"
+          placeholder="开班月份"
+          v-model="query.month"
+          value-format="YYYY-MM"
+          :editable="false"
+          @change="search"
+        />
+        <el-select v-model="query.enrollStatus" clearable placeholder="全部报名状态" @change="search">
+          <el-option v-for="(v, k) in states" :key="k" :label="v" :value="k" />
+        </el-select>
+        <el-input
+          style="max-width: 156px"
+          v-model.trim="query.location"
+          clearable
+          placeholder="上课地点"
+          @clear="search"
+        />
+      </template>
+      <tr v-for="row in rows" :key="row.id">
+        <td>
+          <div class="ops-name">{{ row.scheduleName }}</div>
+          <small>{{ row.courseName }}</small>
+        </td>
+        <td data-label="开班时间">
+          {{ row.startDate }}<small>{{ row.startTime?.slice(0, 5) || '—' }}</small>
+        </td>
+        <td data-label="上课地点">{{ row.location }}</td>
+        <td data-label="已占 / 名额">
+          {{ row.enrolledCount || 0 }} / {{ row.capacity }}<small v-if="row.mockCount">模拟 {{ row.mockCount }}</small>
+          <el-progress
+            class="ops-meter"
+            :percentage="Math.min(100, (100 * (row.enrolledCount || 0)) / row.capacity)"
+            :show-text="false"
+            :stroke-width="4"
+            color="#809eca"
+          />
+        </td>
+        <td data-label="报名状态">
+          <span
+            class="ops-status"
+            :class="{
+              live: row.enrollStatus === 'open',
+              wait: incomplete(row) || row.enrollStatus === 'nearly_full'
+            }"
+            >{{ state(row) }}</span
           >
-            <el-option
-              v-for="c in courseOptions"
-              :key="c.id"
-              :label="`${c.name}（${c.categoryName || c.category}）`"
-              :value="c.id"
-            />
-          </el-select>
+          <small v-if="row.deadline && row.enrollmentOpen && !row.unavailableReason"
+            >{{ row.deadline.slice(5, 16) }} 截止</small
+          >
+        </td>
+        <td>
+          <div class="ops-actions">
+            <el-button v-if="can(permission + 'students')" link type="primary" @click="roster(row)">名单</el-button>
+            <el-button v-if="editable" link type="primary" @click="edit(row)">{{
+              incomplete(row) ? '补全时间' : '编辑'
+            }}</el-button>
+            <el-button v-if="can(permission + 'add', permission + 'query')" link @click="edit(row, true)"
+              >复制</el-button
+            >
+            <el-dropdown v-if="can(permission + 'remove')" trigger="click">
+              <el-button link aria-label="更多操作" icon="MoreFilled" />
+              <template #dropdown
+                ><el-dropdown-menu>
+                  <el-dropdown-item v-if="can(permission + 'remove')" @click="drop(row)">删除</el-dropdown-item>
+                </el-dropdown-menu></template
+              >
+            </el-dropdown>
+          </div>
+        </td>
+      </tr>
+    </Workspace>
+    <el-drawer v-model="rosterOpen" :title="rosterTitle" append-to-body size="min(100vw,650px)" destroy-on-close>
+      <el-table :data="students" empty-text="暂无已支付订单">
+        <el-table-column prop="studentName" label="学员" width="106" />
+        <el-table-column label="联系电话" prop="studentPhone" width="132" />
+        <el-table-column label="订单号" prop="orderNo" />
+        <el-table-column label="状态" width="98"><template #default="{row}">{{ labels[row.orderStatus] }}</template></el-table-column>
+      </el-table>
+    </el-drawer>
+    <EditorPanel
+      v-model="open"
+      :value="form"
+      :busy="busy"
+      :title="form.id ? '编辑班期' : copying ? '复制班期' : '新增班期'"
+      @save="submit"
+    >
+      <el-form-item label="认证课程" required>
+        <el-select v-model="form.courseId" placeholder="请选择课程" filterable :disabled="!!form.enrolledCount">
+          <el-option
+            v-for="c in courses"
+            :key="c.id"
+            :label="c.name + (c.status === '0' ? '（已下架）' : '')"
+            :value="c.id!"
+          />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="班期名称" required
+        ><el-input v-model="form.scheduleName" clearable maxlength="100"
+      /></el-form-item>
+      <div class="ops-grid">
+        <el-form-item required label="开班日期">
+          <el-date-picker
+            v-model="form.startDate"
+            :editable="false"
+            :disabled-date="pastDay"
+            type="date"
+            value-format="YYYY-MM-DD"
+            placeholder="选择日期"
+          />
         </el-form-item>
-
-        <el-form-item label="班期名称" prop="scheduleName">
-          <el-input v-model="form.scheduleName" placeholder="例如：近期线下班 / 12月周末精讲班" maxlength="100" />
+        <el-form-item required label="开班时刻">
+          <el-time-picker
+            v-model="form.startTime"
+            :default-value="new Date(2000, 0, 1, 9)"
+            :editable="false"
+            format="HH:mm"
+            value-format="HH:mm:ss"
+            placeholder="选择时间"
+          />
         </el-form-item>
-
-        <el-row :gutter="16">
-          <el-col :span="12">
-            <el-form-item label="开班日期" prop="startDate">
-              <el-date-picker
-                v-model="form.startDate"
-                type="date"
-                value-format="YYYY-MM-DD"
-                placeholder="请选择开班日期"
-                style="width: 100%"
-                @change="revalidateDeadline"
-              />
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="开班时刻" prop="startTime">
-              <el-time-picker
-                v-model="form.startTime"
-                format="HH:mm"
-                value-format="HH:mm:ss"
-                placeholder="北京时间"
-                style="width: 100%"
-                @change="revalidateDeadline"
-              />
-            </el-form-item>
-          </el-col>
-        </el-row>
-
-        <el-form-item label="报名截止" prop="deadline">
+      </div>
+      <el-form-item label="报名截止时间" required>
+        <div class="deadline">
           <el-date-picker
             v-model="form.deadline"
             type="datetime"
-            format="YYYY-MM-DD HH:mm"
+            :default-time="new Date(2000, 0, 1, 18)"
+            :editable="false"
             value-format="YYYY-MM-DD HH:mm:ss"
-            :disabled-date="disableAfterStartDate"
-            placeholder="请选择报名截止时间（须早于开班时间）"
-            style="width: 100%"
+            format="YYYY-MM-DD HH:mm"
+            placeholder="选择截止日期和时间"
           />
-          <div class="field-tip">报名截止时间必须早于上方「开班日期 + 开班时刻」</div>
-        </el-form-item>
-
-        <el-form-item label="实训室地点" prop="location">
-          <el-input v-model="form.location" placeholder="例如：南京软件大道实训室 A" maxlength="150" />
-        </el-form-item>
-
-        <el-row :gutter="16">
-          <el-col :span="form.id ? 12 : 24">
-            <el-form-item label="计划名额" prop="capacity">
-              <el-input-number
-                v-model="form.capacity"
-                :precision="0"
-                :min="Math.max(1, form.enrolledCount || 0)"
-                :max="500"
-                controls-position="right"
-                style="width: 100%"
-              />
-            </el-form-item>
-          </el-col>
-          <el-col v-if="form.id" :span="12">
-            <el-form-item label="已占名额">
-              <span class="occupied-badge">{{ form.enrolledCount ?? 0 }} 人</span>
-            </el-form-item>
-          </el-col>
-        </el-row>
-
-        <el-form-item label="开放报名" prop="enrollmentOpen">
-          <el-switch
-            v-model="form.enrollmentOpen"
-            active-text="开放招生"
-            inactive-text="暂关闭报名"
-          />
-        </el-form-item>
-
-        <div class="status-hint">
-          余量为 1 至 3 人时小程序自动显示「即将满班」；编辑已有班期时，计划名额不可低于当前已占名额。
+          <el-button :disabled="!form.startDate" @click="previousDay">前一天 18:00</el-button>
         </div>
-      </el-form>
-      <template #footer>
-        <el-button @click="open = false">取 消</el-button>
-        <el-button type="primary" class="brand-primary-btn" :loading="submitting" @click="submitForm">保 存</el-button>
-      </template>
-    </el-dialog>
-
-    <!-- 班期学员名单弹窗 -->
-    <el-dialog :title="studentDialogTitle" v-model="studentDialogOpen" width="660px" append-to-body>
-      <el-table v-loading="studentLoading" :data="studentList" class="modern-table" empty-text="暂无已付款学员">
-        <el-table-column label="订单号" prop="orderNo" width="170" />
-        <el-table-column label="学员姓名" prop="studentName" width="110" />
-        <el-table-column label="联系电话" prop="studentPhone" width="130" />
-        <el-table-column label="状态" prop="orderStatus" width="100" />
-        <el-table-column label="备注" prop="buyerRemark" show-overflow-tooltip />
-      </el-table>
-    </el-dialog>
+      </el-form-item>
+      <el-form-item label="上课地点" required
+        ><el-input v-model="form.location" maxlength="150" clearable
+      /></el-form-item>
+      <div class="ops-grid">
+        <el-form-item
+          :label="'计划名额' + (form.enrolledCount ? '（已占 ' + form.enrolledCount + ' 人）' : '')"
+          required
+        >
+          <el-input-number
+            v-model="form.capacity"
+            :min="Math.max(1, form.enrolledCount || 0)"
+            :precision="0"
+            controls-position="right"
+          />
+        </el-form-item>
+        <el-form-item label="接受报名">
+          <el-radio-group v-model="form.enrollmentOpen">
+            <el-radio :value="false">关闭</el-radio>
+            <el-radio :value="true" :disabled="!available">开放</el-radio>
+          </el-radio-group>
+        </el-form-item>
+      </div>
+      <p class="ops-warn" v-if="form.courseId && !available">课程已下架，上架后可开放报名。</p>
+    </EditorPanel>
   </div>
 </template>
-
-<script setup lang="ts" name="CourseSchedule">
+<script setup lang="ts" name="Schedule">
+import { ref, computed, watch } from '@vue/runtime-core'
 import {
-  addSchedule,
-  delSchedule,
-  getSchedule,
-  listCourseOptions,
   listSchedules,
   listScheduleStudents,
+  listCourseOptions,
+  getSchedule,
+  addSchedule,
+  updateSchedule,
   scheduleConflicts,
-  updateSchedule
+  delSchedule
 } from '@/api/course'
 import type { BizCourse, BizCourseSchedule, ScheduleQueryParams, ScheduleStudentVO } from '@/types/api/course'
+import Workspace from '@/components/Operations/Workspace.vue'
+import EditorPanel from '@/components/Operations/EditorPanel.vue'
 
-const { proxy } = getCurrentInstance() as any
-
-const loading = ref(false)
-const submitting = ref(false)
-const open = ref(false)
-const dialogTitle = ref('')
-const total = ref(0)
-const scheduleList = ref<BizCourseSchedule[]>([])
-const courseOptions = ref<BizCourse[]>([])
-const formRef = ref()
-
-const studentDialogOpen = ref(false)
-const studentDialogTitle = ref('')
-const studentLoading = ref(false)
-const studentList = ref<ScheduleStudentVO[]>([])
-
-const queryParams = reactive<ScheduleQueryParams>({
-  pageNum: 1,
-  pageSize: 20,
-  courseId: undefined,
-  scheduleName: undefined,
-  enrollStatus: undefined
-})
-
-const createDefaultForm = (): BizCourseSchedule => ({
-  id: undefined,
-  courseId: undefined,
+import { can, confirmAction, invalid, useWorkspace, nowBJ, pastDay } from '@/components/Operations/workspace'
+const students = ref<ScheduleStudentVO[]>([])
+const rosterOpen = ref(false)
+const rosterTitle = ref('')
+const labels: Record<string,string> = {pending_confirm:'待确认',scheduled:'已排班',completed:'已完成',refunding:'退款审核中'}
+async function roster(row: BizCourseSchedule) {
+  const current = beginEdit()
+  const list = await listScheduleStudents(row.id!)
+  if (!current()) return
+  students.value = list.data || []
+  rosterTitle.value = row.scheduleName + ' · 学员名单'
+  rosterOpen.value = true
+}
+const permission = 'business:course:schedule:'
+const editable = can(permission + 'edit', permission + 'query')
+const states: Record<string, string> = {
+  open: '报名中',
+  nearly_full: '即将满班',
+  full: '已满班',
+  unconfirmed: '时间待补全',
+  closed: '已截止',
+  paused: '已关闭',
+  started: '已开班',
+  offline: '课程已下架'
+}
+const courses = ref<BizCourse[]>([])
+async function options() {
+  courses.value = (await listCourseOptions()).data || []
+}
+const {
+  query,
+  open,
+  beginEdit,
+  rows,
+  page,
+  size,
+  total,
+  loading,
+  busy,
+  failed,
+  load,
+  search,
+  reset: clearFilters,
+  run,
+  remove
+} = useWorkspace(listSchedules, (): ScheduleQueryParams => ({}), options)
+const route = useRoute()
+const routeCourse = () => Number(route.query.courseId) || undefined
+query.value.courseId = routeCourse()
+watch(
+  () => route.fullPath,
+  () => {
+    if (route.path === '/business/schedule') {
+      query.value = { courseId: routeCourse() }
+      search()
+    }
+  }
+)
+const incomplete = (row: BizCourseSchedule) => !row.startTime || !row.deadline
+function state(row: BizCourseSchedule) {
+  if (!row.enrollmentOpen && row.unavailableReason === '已截止') return '已关闭'
+  return row.unavailableReason || states[row.enrollStatus || ''] || '待确认'
+}
+const copying = ref(false)
+const blank = (): BizCourseSchedule => ({
+  courseId: query.value.courseId,
   scheduleName: '',
   startDate: '',
-  startTime: '',
-  deadline: '',
   location: '',
   capacity: 20,
-  enrolledCount: 0,
   enrollmentOpen: false
 })
-
-const form = ref<BizCourseSchedule>(createDefaultForm())
-
-function disableAfterStartDate(date: Date) {
-  if (!form.value.startDate) return false
-  const [y, m, d] = form.value.startDate.split('-').map(Number)
-  const startEndOfDay = new Date(y, m - 1, d, 23, 59, 59, 999)
-  return date.getTime() > startEndOfDay.getTime()
-}
-
-function validateDeadline(_rule: any, value: string, callback: (err?: Error) => void) {
-  if (!value) {
-    return callback(new Error('请选择报名截止时间'))
+const form = ref(blank())
+const available = computed(() => courses.value.some((c) => c.id === form.value.courseId && c.status === '1'))
+watch(
+  () => form.value.courseId,
+  () => {
+    if (!available.value) form.value.enrollmentOpen = false
   }
-  if (form.value.startDate && form.value.startTime) {
-    const openAt = `${form.value.startDate} ${form.value.startTime}`
-    if (value >= openAt) {
-      return callback(new Error('报名截止时间必须早于开班时间（开班日期 + 开班时刻）'))
-    }
-  } else if (form.value.startDate) {
-    const deadlineDate = value.slice(0, 10)
-    if (deadlineDate > form.value.startDate) {
-      return callback(new Error('报名截止日期不得晚于开班日期'))
-    }
-  }
-  callback()
-}
-
-function revalidateDeadline() {
-  if (form.value.deadline) {
-    formRef.value?.validateField('deadline').catch(() => {})
-  }
-}
-
-const rules = {
-  courseId: [{ required: true, message: '请选择所属认证课程', trigger: 'change' }],
-  scheduleName: [{ required: true, message: '班期名称不能为空', trigger: 'blur' }],
-  startDate: [{ required: true, message: '请选择开班日期', trigger: 'change' }],
-  startTime: [{ required: true, message: '请选择开班时刻', trigger: 'change' }],
-  deadline: [{ required: true, validator: validateDeadline, trigger: 'change' }],
-  location: [{ required: true, message: '实训室地点不能为空', trigger: 'blur' }],
-  capacity: [{ required: true, message: '计划名额不能为空', trigger: 'blur' }],
-  enrollmentOpen: [{ required: true, message: '请设置是否开放报名', trigger: 'change' }]
-}
-
-function enrollStatusLabel(status?: string) {
-  const map: Record<string, string> = {
-    open: '招生中',
-    nearly_full: '即将满班',
-    full: '已满班',
-    closed: '已截止'
-  }
-  return (status && map[status]) || status || '-'
-}
-
-function enrollStatusClass(status?: string) {
-  if (status === 'open') return 'is-open'
-  if (status === 'nearly_full') return 'is-nearly'
-  if (status === 'full') return 'is-full'
-  return 'is-closed'
-}
-
-async function loadCourseOptions() {
-  try {
-    const res = await listCourseOptions()
-    courseOptions.value = res.data || []
-  } catch {
-    courseOptions.value = []
-  }
-}
-
-async function getList() {
-  loading.value = true
-  try {
-    const res = await listSchedules(queryParams)
-    scheduleList.value = res.rows || []
-    total.value = res.total || 0
-  } finally {
-    loading.value = false
-  }
-}
-
-function handleQuery() {
-  queryParams.pageNum = 1
-  getList()
-}
-
-function handleAdd() {
-  form.value = createDefaultForm()
-  dialogTitle.value = '新增班期'
+)
+async function edit(row?: BizCourseSchedule, copy = false) {
+  const current = beginEdit()
+  const f = row ? (await getSchedule(row.id!)).data : undefined
+  if (!current() || (row && !f)) return
+  copying.value = copy
+  if (f) {
+    form.value = copy ? { ...blank(), courseId: f.courseId, location: f.location, capacity: f.capacity } : f
+    if (!available.value || incomplete(f) || (f.deadline && f.deadline <= nowBJ())) form.value.enrollmentOpen = false
+  } else form.value = blank()
   open.value = true
-  nextTick(() => formRef.value?.clearValidate())
 }
-
-async function handleUpdate(row: BizCourseSchedule) {
-  if (!row.id) return
-  const res = await getSchedule(row.id)
-  const data = res.data || row
-  form.value = {
-    ...createDefaultForm(),
-    ...data,
-    enrollmentOpen: !!data.enrollmentOpen
-  }
-  dialogTitle.value = '编辑班期'
-  open.value = true
-  nextTick(() => formRef.value?.clearValidate())
+function previousDay() {
+  const date = new Date(form.value.startDate + 'T00:00:00Z')
+  date.setUTCDate(date.getUTCDate() - 1)
+  form.value.deadline = date.toISOString().slice(0, 10) + ' 18:00:00'
 }
-
-function copySchedule(row: BizCourseSchedule) {
-  handleAdd()
-  form.value = {
-    ...createDefaultForm(),
-    courseId: row.courseId,
-    scheduleName: row.scheduleName,
-    location: row.location,
-    capacity: row.capacity,
-    startTime: row.startTime || ''
-  }
-  dialogTitle.value = '复制班期'
-}
-
-async function submitForm() {
-  await formRef.value?.validate()
-  const { id, courseId, version, scheduleName, startDate, startTime, deadline, location, capacity, enrollmentOpen } =
-    form.value
-  if (!startTime) return proxy.$modal.msgError('请选择开班时刻')
-  if (!deadline) return proxy.$modal.msgError('请选择报名截止时间')
-  if (deadline >= `${startDate} ${startTime}`) {
-    return proxy.$modal.msgError('报名截止时间必须早于开班时间')
-  }
-  submitting.value = true
-  try {
-    const { data } = await scheduleConflicts({ id, date: startDate, location })
-    if (data?.length) await proxy.$modal.confirm('同日同场地已有 ' + data.join('、') + '，请核对时间。仍要保存吗？')
-    const payload = {
+async function submit() {
+  const f = { ...form.value, location: form.value.location.trim() }
+  if (!f.courseId) return invalid('请选择课程')
+  if (!f.scheduleName.trim()) return invalid('请填写班期名称')
+  if (!f.startDate || !f.startTime) return invalid('请选择开班日期和时刻')
+  const start = f.startDate + ' ' + f.startTime
+  if (!f.id && start <= nowBJ()) return invalid('请选择未来的开班时间')
+  if (!f.deadline || f.deadline >= start) return invalid('请选择早于开班时间的报名截止时间')
+  if (f.enrollmentOpen && f.deadline <= nowBJ()) return invalid('截止时间已过，请调整时间或关闭报名')
+  if (!f.location) return invalid('请填写上课地点')
+  if (!f.capacity || f.capacity < (f.enrolledCount || 0)) return invalid('名额不能低于已占人数')
+  return run(async () => {
+    const others = (await scheduleConflicts({ id: f.id, date: f.startDate, location: f.location })).data || []
+    if (
+      others.length &&
+      !(await confirmAction('当天该地点已有班期“' + others.join('、') + '”，确认时间不冲突吗？', '继续保存'))
+    )
+      return false
+    const {
       id,
-      courseId,
       version,
+      courseId,
       scheduleName,
       startDate,
       startTime,
       deadline,
+      enrollmentOpen,
       location,
-      capacity,
-      enrollmentOpen
-    }
-    if (payload.id) {
-      await updateSchedule(payload)
-      proxy.$modal.msgSuccess('开班计划已更新')
-    } else {
-      await addSchedule(payload)
-      proxy.$modal.msgSuccess('开班计划已新增')
-    }
+      capacity
+    } = f
+    await (id ? updateSchedule : addSchedule)({
+      id,
+      version,
+      courseId,
+      scheduleName,
+      startDate,
+      startTime,
+      deadline,
+      enrollmentOpen,
+      location,
+      capacity
+    })
     open.value = false
-    await getList()
-  } finally {
-    submitting.value = false
-  }
+  })
 }
-
-async function handleViewStudents(row: BizCourseSchedule) {
-  if (!row.id) return
-  studentDialogTitle.value = `${row.courseName || ''} · ${row.scheduleName} 学员名单`
-  studentList.value = []
-  studentLoading.value = true
-  try {
-    const res = await listScheduleStudents(row.id)
-    studentList.value = res.data || []
-    studentDialogOpen.value = true
-  } catch {
-    // 全局拦截器已提示具体原因（如“报名名单待接入”）
-  } finally {
-    studentLoading.value = false
-  }
+function drop(row: BizCourseSchedule) {
+  if (row.enrolledCount) return invalid('班期已有占位，请改用关闭报名')
+  return remove(row.scheduleName, () => delSchedule(row.id!))
 }
-
-async function handleDelete(row: BizCourseSchedule) {
-  if (!row.id) return
-  await proxy.$modal.confirm(`确认删除班期“${row.scheduleName}”吗？`)
-  await delSchedule([row.id])
-  proxy.$modal.msgSuccess('删除成功')
-  await getList()
-}
-
-onMounted(() => {
-  loadCourseOptions()
-  getList()
-})
 </script>
-
-<style scoped lang="scss">
-.business-page {
-  background: #f5f7fa;
-  min-height: calc(100vh - 84px);
-  padding: 18px 20px;
-}
-
-.panel-card {
-  background: #ffffff;
-  border: 1px solid #eaedf2;
-  border-radius: 10px;
-  padding: 18px 20px;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.02);
-}
-
-.panel-header {
+<style scoped>
+.deadline {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-
-.panel-title {
-  font-size: 15px;
-  font-weight: 600;
-  color: #1d2129;
-}
-
-.panel-header-right {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
   gap: 10px;
+  width: 100%;
+  flex-wrap: wrap;
 }
-
-.inline-course-select {
-  width: 170px;
-}
-
-.inline-status-select {
-  width: 112px;
-}
-
-.inline-search {
-  width: 180px;
-}
-
-.brand-primary-btn {
-  --el-button-bg-color: #1677ff;
-  --el-button-border-color: #1677ff;
-  --el-button-hover-bg-color: #4096ff;
-  --el-button-hover-border-color: #4096ff;
-  --el-button-active-bg-color: #0958d9;
-  border-radius: 6px;
-  font-weight: 500;
-}
-
-.modern-table {
-  :deep(.el-table__header-wrapper th) {
-    background: #fafbfc;
-    color: #86909c;
-    font-weight: 500;
-    font-size: 12px;
-    padding: 10px 0;
-    border-bottom: 1px solid #eef0f4;
-  }
-
-  :deep(.el-table__row td) {
-    padding: 13px 0;
-    border-bottom: 1px solid #f2f3f5;
-  }
-}
-
-.schedule-name {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: #1d2129;
-}
-
-.cell-text {
-  font-size: 13px;
-  color: #4e5969;
-}
-
-.date-text {
-  font-size: 13px;
-  color: #4e5969;
-  font-variant-numeric: tabular-nums;
-}
-
-.quota-text {
-  font-size: 13px;
-  font-weight: 600;
-  color: #1d2129;
-  font-variant-numeric: tabular-nums;
-}
-
-.occupied-badge {
-  display: inline-block;
-  padding: 2px 10px;
-  border-radius: 6px;
-  background: #f1f5f9;
-  color: #334155;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.field-tip {
-  margin-top: 4px;
-  font-size: 12px;
-  color: #94a3b8;
-  line-height: 1.4;
-}
-
-.status-dot {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  font-weight: 500;
-  white-space: nowrap;
-
-  .dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    display: inline-block;
-  }
-
-  &.is-open {
-    color: #10b981;
-
-    .dot {
-      background: #10b981;
-    }
-  }
-
-  &.is-nearly {
-    color: #f59e0b;
-
-    .dot {
-      background: #f59e0b;
-    }
-  }
-
-  &.is-full {
-    color: #f43f5e;
-
-    .dot {
-      background: #f43f5e;
-    }
-  }
-
-  &.is-closed {
-    color: #86909c;
-
-    .dot {
-      background: #c9cdd4;
-    }
-  }
-}
-
-.action-links {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.op-link {
-  border: none;
-  background: transparent;
-  padding: 0;
-  font-size: 13px;
-  cursor: pointer;
-
-  &:hover {
-    opacity: 0.78;
-  }
-
-  &.op-primary {
-    color: #1677ff;
-  }
-
-  &.op-danger {
-    color: #f43f5e;
-  }
-}
-
-.status-hint {
-  margin-left: 104px;
-  font-size: 12px;
-  color: #86909c;
-  line-height: 1.5;
-}
-
-.panel-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 14px;
-}
-
-.record-count {
-  font-size: 12px;
-  color: #86909c;
+.deadline :deep(.el-date-editor) {
+  flex: 1 1 210px;
 }
 </style>

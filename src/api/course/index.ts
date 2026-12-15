@@ -49,11 +49,11 @@ export function updateCourse(data: BizCourse): Promise<AjaxResult> {
   })
 }
 
-export function changeCourseStatus(id: number, status: string): Promise<AjaxResult> {
+export function changeCourseStatus(id: number, status: string, version?: number): Promise<AjaxResult> {
   return request({
     url: '/admin/course/' + id + '/status',
     method: 'put',
-    data: { status }
+    data: { status, version }
   })
 }
 
