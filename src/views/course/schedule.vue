@@ -108,12 +108,34 @@
         </td>
       </tr>
     </Workspace>
-    <el-drawer v-model="rosterOpen" :title="rosterTitle" append-to-body size="min(100vw,650px)" destroy-on-close>
-      <el-table :data="students" empty-text="暂无已支付订单">
+    <el-drawer
+      v-model="rosterOpen"
+      :title="rosterTitle"
+      class="ops ops-panel"
+      append-to-body
+      size="min(100vw,820px)"
+      destroy-on-close
+    >
+      <div class="ops-between roster-head">
+        <div>
+          已登记 {{ students.length }} 人<span v-if="unmatched > 0" class="ops-warn">
+            · 还有 {{ unmatched }} 人待补录</span
+          >
+        </div>
+        <el-button v-if="can(permission + 'export')" :disabled="!students.length" icon="Download" @click="exportRoster"
+          >导出名单</el-button
+        >
+      </div>
+      <el-table :data="students" empty-text="暂无报名记录">
         <el-table-column prop="studentName" label="学员" width="106" />
         <el-table-column label="联系电话" prop="studentPhone" width="132" />
-        <el-table-column label="订单号" prop="orderNo" />
-        <el-table-column label="状态" width="98"><template #default="{row}">{{ labels[row.orderStatus] }}</template></el-table-column>
+        <el-table-column label="订单号" prop="orderNo" min-width="220" />
+        <el-table-column label="渠道" width="100"
+          ><template #default="{ row }">{{ methods[row.payMethod] }}</template></el-table-column
+        >
+        <el-table-column label="状态" width="98"
+          ><template #default="{ row }">{{ labels[row.orderStatus] }}</template></el-table-column
+        >
       </el-table>
     </el-drawer>
     <EditorPanel
@@ -199,7 +221,9 @@
   </div>
 </template>
 <script setup lang="ts" name="Schedule">
-import { ref, computed, watch } from '@vue/runtime-core'
+import { ref, computed, watch, onDeactivated } from '@vue/runtime-core'
+import { download } from '@/utils/request'
+import { states as methods } from '@/api/business'
 import {
   listSchedules,
   listScheduleStudents,
@@ -218,12 +242,26 @@ import { can, confirmAction, invalid, useWorkspace, nowBJ, pastDay } from '@/com
 const students = ref<ScheduleStudentVO[]>([])
 const rosterOpen = ref(false)
 const rosterTitle = ref('')
-const labels: Record<string,string> = {pending_confirm:'待确认',scheduled:'已排班',completed:'已完成',refunding:'退款审核中'}
+const rosterId = ref(0),
+  unmatched = ref(0)
+const exportRoster = () =>
+  download('/admin/course/schedule/' + rosterId.value + '/students/export', {}, '学员名单.xlsx', { timeout: 120000 })
+onDeactivated(() => {
+  rosterOpen.value = false
+})
+const labels: Record<string, string> = {
+  pending_confirm: '待确认',
+  scheduled: '已排班',
+  completed: '已完成',
+  refunding: '退款审核中'
+}
 async function roster(row: BizCourseSchedule) {
   const current = beginEdit()
   const list = await listScheduleStudents(row.id!)
   if (!current()) return
   students.value = list.data || []
+  rosterId.value = row.id!
+  unmatched.value = Math.max(0, (row.enrolledCount || 0) - students.value.length)
   rosterTitle.value = row.scheduleName + ' · 学员名单'
   rosterOpen.value = true
 }
@@ -328,18 +366,8 @@ async function submit() {
       !(await confirmAction('当天该地点已有班期“' + others.join('、') + '”，确认时间不冲突吗？', '继续保存'))
     )
       return false
-    const {
-      id,
-      version,
-      courseId,
-      scheduleName,
-      startDate,
-      startTime,
-      deadline,
-      enrollmentOpen,
-      location,
-      capacity
-    } = f
+    const { id, version, courseId, scheduleName, startDate, startTime, deadline, enrollmentOpen, location, capacity } =
+      f
     await (id ? updateSchedule : addSchedule)({
       id,
       version,
@@ -361,6 +389,9 @@ function drop(row: BizCourseSchedule) {
 }
 </script>
 <style scoped>
+.roster-head {
+  margin-bottom: 16px;
+}
 .deadline {
   display: flex;
   align-items: center;

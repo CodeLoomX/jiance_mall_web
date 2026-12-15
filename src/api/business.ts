@@ -13,6 +13,10 @@ export interface Filters extends PageDomain {
   due?: string
   actor?: string
   memberId?: string
+  tag?: string
+  method?: string
+  scheduleId?: string
+  todo?: string
 }
 export interface Product {
   id?: number
@@ -43,6 +47,7 @@ export interface Product {
   updateTime?: string
 }
 export interface EventRow {
+  id: number
   action: string
   detail: string
   actor: string
@@ -58,6 +63,10 @@ export interface RecordRow {
   kind?: string
   bizType?: string
   orderNo?: string
+  linkedOrder?: { id: number; orderNo: string }
+  sourceInquiryId?: number
+  itemId?: number
+  buyerRemark?: string
   amountFen: number
   paidFen: number
   payStatus: string
@@ -71,7 +80,7 @@ export interface RecordRow {
   status: string
   detail?: string
   deliveryNote?: string
-  snapshot?: { specs?: Product['specs']; unit?: string; deliveryDesc?: string }
+  snapshot?: { counted?: boolean; specs?: Product['specs']; unit?: string; deliveryDesc?: string }
   visitDate?: string
   createTime: string
   payTime?: string
@@ -96,10 +105,21 @@ export interface Member {
   lastActiveTime: string
   remark: string
   phoneSource: string
-  orders: RecordRow[]
-  inquiries: RecordRow[]
+  company: string
+  tags: string[]
+  profileVersion: number
+  totalSpentFen: number
+  mockSpentFen: number
+  registrationCount: number
+  mockRegistrationCount: number
+  inquiryCount: number
+  visitCount: number
+  orderCount: number
 }
-export function list<T>(area: string, params: Filters): Promise<TableDataInfo<T> & { categories?: string[] }> {
+export function list<T>(
+  area: string,
+  params: Filters
+): Promise<TableDataInfo<T> & { categories?: string[]; tags?: string[] }> {
   return request({ url: '/admin/' + area + '/list', method: 'get', params })
 }
 export async function detail<T>(path: string): Promise<T> {
@@ -110,8 +130,15 @@ export function send<T = void>(path: string, data?: unknown, method = 'post'): P
   return request({ url: '/admin/' + path, method, data, headers: { repeatSubmit: false } })
 }
 export const money = (fen?: number) =>
-  fen == null ? '—' : '¥' + (fen / 100).toLocaleString('zh-CN', { maximumFractionDigits: 2 })
+  fen == null
+    ? '—'
+    : '¥' +
+      (fen / 100).toLocaleString('zh-CN', { minimumFractionDigits: fen % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 })
 export const states: Record<string, string> = {
+  offline: '线下收款',
+  mock: '模拟支付',
+  wx_pay: '微信支付',
+  voided: '已撤销',
   pending_confirm: '待确认',
   scheduled: '已排班',
   pending_delivery: '待交付',

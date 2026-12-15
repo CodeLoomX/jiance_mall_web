@@ -66,6 +66,7 @@ export interface BizCourseSchedule extends BaseEntity {
 
 /** 班期已报名学员名单项 */
 export interface ScheduleStudentVO {
+  payMethod: string
   orderNo: string
   studentName: string
   studentPhone: string

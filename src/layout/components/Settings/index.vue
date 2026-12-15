@@ -169,11 +169,11 @@ function handleNavType(val: number): void {
 /** 菜单导航设置 */
 watch(() => navType, (val: any) => {
   if (val.value == 1) {
-    appStore.sidebar.opened = true
+    appStore.sidebar.opened = appStore.device !== 'mobile'
     appStore.toggleSideBarHide(false)
   }
   if (val.value == 2) {
-    appStore.sidebar.opened = true
+    appStore.sidebar.opened = appStore.device !== 'mobile'
   }
   if (val.value == 3) {
     appStore.sidebar.opened = false
