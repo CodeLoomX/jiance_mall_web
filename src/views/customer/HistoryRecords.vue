@@ -16,7 +16,7 @@
             <el-button v-if="mayOpen" link type="primary" @click="visit(row)">{{ row.itemName }}</el-button>
             <span v-else>{{ row.itemName }}</span>
             <small v-if="row.orderNo">{{ row.scheduleName }} {{ row.orderNo }}</small>
-            <small v-else-if="row.visitDate">预约 {{ row.visitDate }}</small>
+            <small v-else-if="row.visitDate">预约 {{ row.receptionTime || row.visitDate }}</small>
             <small>{{ row.payTime || row.createTime }}</small>
           </div>
           <div class="right">
@@ -27,7 +27,7 @@
                 {{ states[row.payStatus === 'paid' ? row.orderStatus : row.payStatus] }}</small
               >
             </template>
-            <template v-else>{{ states[row.status] }}</template>
+            <template v-else>{{ recordStatus(row) }}</template>
           </div>
         </div>
       </template>
@@ -53,7 +53,7 @@ import { ref, watch, onBeforeUnmount } from '@vue/runtime-core'
 import { useRouter } from 'vue-router'
 import request from '@/utils/request'
 import { can } from '@/components/Operations/workspace'
-import { states, money, type EventRow, type RecordRow } from '@/api/business'
+import { recordStatus, states, money, type EventRow, type RecordRow } from '@/api/business'
 import type { TableDataInfo } from '@/types/api/common'
 const props = defineProps<{ memberId: number; kind: string; revision: number }>()
 const router = useRouter()

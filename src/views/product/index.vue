@@ -4,7 +4,7 @@
       title="产品商城管理"
       :columns="['商品名称', '价格', '购买方式', '上架状态', '更新时间']"
       :widths="['', '15%', '14%', '12%', '16%']"
-      action-width="188px"
+      action-width="236px"
       v-model:page="page"
       v-model:size="size"
       :total="total"
@@ -54,24 +54,18 @@
         </td>
         <td data-label="更新时间">{{ row.updateTime?.slice(0, 16) }}</td>
         <td>
-          <div class="ops-actions">
-            <el-button v-if="can(prefix + 'query', prefix + 'edit')" type="primary" link @click="edit(row)"
-              >编辑</el-button
-            >
-            <el-button v-if="can(prefix + 'publish')" link @click="publish(row)">{{
-              row.status === '1' ? '下架' : '上架'
-            }}</el-button>
-            <el-button
-              v-if="row.status === '0' && can(prefix + 'remove')"
-              link
-              type="danger"
-              @click="remove(row.name, () => send('product/' + row.id, undefined, 'delete'))"
-              >删除</el-button
-            >
-          </div>
+          <SaleActions
+            type="product"
+            @toggle="publish(row)"
+            @remove="remove(row.name, () => send('product/' + row.id, undefined, 'delete'))"
+            :row="row"
+            @edit="edit(row)"
+            @manual="manual?.start(undefined, $event)"
+          />
         </td>
       </tr>
     </Workspace>
+    <ManualOrder ref="manual" @saved="load" />
     <EditorPanel
       v-model="open"
       :title="form.id ? '编辑商品' : '新增商品'"
@@ -137,16 +131,7 @@
           ><el-input v-model.trim="form.deliveryDesc" type="textarea" maxlength="500"
         /></el-form-item>
       </template>
-      <template v-else>
-        <div class="ops-grid">
-          <el-form-item label="顾问姓名"
-            ><el-input v-model.trim="form.advisorName" maxlength="50" placeholder="默认公司客服"
-          /></el-form-item>
-          <el-form-item label="联系电话"><el-input v-model.trim="form.advisorPhone" maxlength="32" /></el-form-item>
-          <el-form-item label="顾问微信"><el-input v-model.trim="form.advisorWechat" maxlength="80" /></el-form-item>
-          <el-form-item label="微信二维码"><Photo v-model="form.qrcodeUrl" /></el-form-item>
-        </div>
-      </template>
+      <ContactSelect v-model="form.contactId" />
       <div class="section">
         <h3>商城展示</h3>
         <el-checkbox v-model="form.isHomeRecommend" :true-value="1" :false-value="0">首页推荐</el-checkbox>
@@ -168,13 +153,17 @@
 </template>
 <script setup lang="ts" name="Product">
 import { computed, ref } from '@vue/runtime-core'
+import ManualOrder from '../order/ManualOrder.vue'
 import Workspace from '@/components/Operations/Workspace.vue'
 import EditorPanel from '@/components/Operations/EditorPanel.vue'
+import ContactSelect from '@/components/Operations/ContactSelect.vue'
+import SaleActions from '@/components/Operations/SaleActions.vue'
 import Photo from '@/components/Operations/Photo.vue'
 import { media } from '@/components/Operations/media'
 import { paymentChange, toggleSale } from '@/components/Operations/sales'
 import { can, invalid, useWorkspace } from '@/components/Operations/workspace'
 import { list, detail, send, money, type Product, type Filters } from '@/api/business'
+const manual = ref<InstanceType<typeof ManualOrder>>()
 const prefix = 'business:product:'
 let wasOnline = false
 const categories = ref<string[]>([])

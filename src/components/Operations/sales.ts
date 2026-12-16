@@ -5,14 +5,12 @@ import { confirmAction } from './workspace'
 type Kind = 'course' | 'product'
 interface Impact {
   pending: number
-  schedules: number
   banners: number
 }
 
 async function impact(kind: Kind, id: number, hide: boolean) {
   const data = await detail<Impact>(kind + '/' + id + '/impact')
   const facts: string[] = []
-  if (hide && data.schedules) facts.push(data.schedules + ' 个班期将停止新报名')
   if (hide && data.banners) facts.push(data.banners + ' 张轮播图将隐藏')
   if (data.pending) facts.push(data.pending + ' 笔已付订单仍需办理')
   return facts.length ? ' ' + facts.join('，') + '。' : ''

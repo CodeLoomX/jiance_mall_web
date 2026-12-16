@@ -4,10 +4,15 @@
       <h2>近 7 天</h2>
       <div class="legend">
         <span><i :style="{ background: colors[0] }" />咨询</span
-        ><span><i :style="{ background: colors[1] }" />报名</span>
+        ><span><i :style="{ background: colors[1] }" />{{ salesOnly ? '成交' : '报名' }}</span>
       </div>
     </div>
-    <div class="chart" ref="trendEl" role="img" aria-label="近七天咨询与报名次数"></div>
+    <div
+      class="chart"
+      ref="trendEl"
+      role="img"
+      :aria-label="salesOnly ? '近七天咨询与成交次数' : '近七天咨询与报名次数'"
+    ></div>
   </section>
   <section class="ops-sheet">
     <h2>业务分布</h2>
@@ -34,8 +39,9 @@ import { PieChart, LineChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent } from 'echarts/components'
 import { SVGRenderer } from 'echarts/renderers'
 use([PieChart, LineChart, GridComponent, TooltipComponent, SVGRenderer])
-type Activity = { date: string; inquiries: number; registrations: number }
+type Activity = { date: string; products: number; inquiries: number; registrations: number }
 const props = defineProps<{
+  salesOnly: boolean
   trend: Activity[]
   totals: { inquiries: number; registrations: number; visits: number; products: number }
 }>()
@@ -79,13 +85,13 @@ function draw() {
       axisLabel: { color: text },
       splitLine: { lineStyle: { color: rule, type: 'dashed' } }
     },
-    series: ['inquiries', 'registrations'].map((key, i) => ({
-      name: i ? '报名' : '咨询',
+    series: ['inquiries', props.salesOnly ? 'products' : 'registrations'].map((key, i) => ({
+      name: i ? (props.salesOnly ? '成交' : '报名') : '咨询',
       type: 'line',
       symbol: 'circle',
       symbolSize: 7,
       lineStyle: { width: 2.5 },
-      data: props.trend.map((d: Activity) => d[key as 'inquiries' | 'registrations'])
+      data: props.trend.map((d: Activity) => d[key as 'inquiries' | 'registrations' | 'products'])
     }))
   })
   donut.setOption({

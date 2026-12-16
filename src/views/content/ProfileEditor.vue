@@ -23,9 +23,7 @@
             ><el-input v-model="title" maxlength="100"
           /></el-form-item>
           <div class="ops-grid" v-if="company">
-            <el-form-item label="股票代码"
-              ><el-input v-model="data.stockCode" maxlength="40" clearable
-            /></el-form-item>
+            <el-form-item label="股票代码"><el-input v-model="data.stockCode" maxlength="40" clearable /></el-form-item>
             <el-form-item label="公司官网" :error="websiteError"
               ><el-input v-model.trim="data.website" maxlength="250" clearable
             /></el-form-item>
@@ -39,11 +37,7 @@
             /></el-form-item>
           </div>
           <el-form-item v-if="company" label="公司简介"
-            ><el-input
-              type="textarea"
-              :autosize="{ minRows: 5, maxRows: 14 }"
-              v-model="data.summary"
-              maxlength="10000"
+            ><el-input type="textarea" :autosize="{ minRows: 5, maxRows: 14 }" v-model="data.summary" maxlength="10000"
           /></el-form-item>
           <el-form-item v-else label="学院简介"
             ><el-input
@@ -82,25 +76,15 @@
           <div class="ops-line">
             <el-form-item v-if="company" label="公司标志"><Photo v-model="data.logoUrl" /></el-form-item>
             <el-form-item v-else label="学院封面"><Photo v-model="data.coverUrl" /></el-form-item>
-            <el-form-item label="介绍配图"
-              ><image-upload v-model="images" :limit="12" :is-show-tip="false"
-            /></el-form-item>
+            <el-form-item label="介绍配图"><Photo v-model="data.images" :limit="12" /></el-form-item>
           </div>
         </section>
       </div>
       <div class="ops-sheet" v-if="company">
         <section class="ops-group">
           <h2>联系方式</h2>
-          <div class="ops-grid">
-            <el-form-item label="咨询热线" :error="phoneError">
-              <el-input v-model.trim="data.hotline" maxlength="30" clearable placeholder="手机、区号座机或服务号" />
-            </el-form-item>
-            <el-form-item label="微信号"
-              ><el-input v-model.trim="data.wechat" maxlength="60" clearable
-            /></el-form-item>
-          </div>
+          <ContactSelect v-model="data.contactId" company />
           <el-form-item label="联系地址"><el-input v-model="data.address" maxlength="300" clearable /></el-form-item>
-          <el-form-item label="微信二维码"><Photo v-model="data.qrcodeUrl" /></el-form-item>
         </section>
         <section class="ops-group">
           <div class="ops-between">
@@ -174,6 +158,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onDeactivated, onActivated } from '@vue/runtime-core'
 import { ElMessage } from 'element-plus'
+import ContactSelect from '@/components/Operations/ContactSelect.vue'
 import Photo from '@/components/Operations/Photo.vue'
 import { getIntroConfig, saveIntroConfig } from '@/api/content'
 import type { Advantage, CompanyProfileContent, CraftsmanAcademyContent, ServiceSlot } from '@/types/api/content'
@@ -192,12 +177,6 @@ const data = ref<Profile>({}),
 const loading = ref(false),
   saving = ref(false),
   failed = ref(false)
-const images = computed({
-  get: () => data.value.images?.join(',') || '',
-  set: (val: string) => {
-    data.value.images = val ? val.split(',') : []
-  }
-})
 const snapshot = () => JSON.stringify([title.value, data.value, periods.value, advantages.value, legacy.value])
 const saved = ref('')
 const dirty = computed(() => !!saved.value && saved.value !== snapshot())
@@ -257,16 +236,6 @@ function addPeriod() {
   legacy.value = false
   periods.value.push({ days: periods.value.length ? [] : [1, 2, 3, 4, 5], start: '09:00', end: '18:00' })
 }
-const phoneError = computed(() => {
-  const n = data.value.hotline || ''
-  if (
-    n &&
-    (!/^[0-9 ()（）-]+$/.test(n) ||
-      !/^(1[3-9]\d{9}|0(?:10|2\d)\d{8}|0[3-9]\d{9,10}|[48]00\d{7})$/.test(n.replace(/[ ()（）-]/g, '')))
-  )
-    return '请输入手机号、含区号座机或 400/800 号码'
-  return ''
-})
 const websiteError = computed(() =>
   data.value.website &&
   !/^(https?:\/\/)?([a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}(\/[^\s]*)?$/i.test(data.value.website)
@@ -290,10 +259,9 @@ async function save() {
   if (!title.value.trim()) return invalid('请填写名称')
   const content = { ...data.value }
   if (company) {
-    const error = phoneError.value || websiteError.value || timeError.value
+    const error = websiteError.value || timeError.value
     if (error) return invalid(error)
-    if (![content.hotline, content.wechat, content.website, content.qrcodeUrl].some((v) => v?.trim()))
-      return invalid('请至少保留一种联系方式')
+    if (!content.contactId) return invalid('请选择公司默认客服')
     if (!legacy.value) content.serviceHours = slots.value
   } else {
     if (advantages.value.some((a) => !a.description?.trim())) return invalid('请填写优势说明或移除空白项')

@@ -79,25 +79,6 @@
       <el-row :gutter="10" class="mb8">
          <el-col :span="1.5">
             <el-button
-               type="danger"
-               plain
-               icon="Delete"
-               :disabled="multiple"
-               @click="handleDelete"
-               v-hasPermi="['monitor:operlog:remove']"
-            >删除</el-button>
-         </el-col>
-         <el-col :span="1.5">
-            <el-button
-               type="danger"
-               plain
-               icon="Delete"
-               @click="handleClean"
-               v-hasPermi="['monitor:operlog:remove']"
-            >清空</el-button>
-         </el-col>
-         <el-col :span="1.5">
-            <el-button
                type="warning"
                plain
                icon="Download"
@@ -108,8 +89,7 @@
          <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
       </el-row>
 
-      <el-table ref="operlogRef" v-loading="loading" :data="operlogList" @selection-change="handleSelectionChange" :default-sort="defaultSort" @sort-change="handleSortChange">
-         <el-table-column type="selection" width="50" align="center" />
+      <el-table ref="operlogRef" v-loading="loading" :data="operlogList" :default-sort="defaultSort" @sort-change="handleSortChange">
          <el-table-column label="日志编号" align="center" prop="operId" />
          <el-table-column label="系统模块" align="center" prop="title" :show-overflow-tooltip="true" />
          <el-table-column label="操作类型" align="center" prop="businessType">
@@ -155,7 +135,7 @@
 
 <script setup lang="ts" name="Operlog">
 import OperlogDetail from './detail.vue'
-import { list, delOperlog, cleanOperlog } from "@/api/monitor/operlog"
+import { list } from "@/api/monitor/operlog"
 import type { SysOperLog, OperlogQueryParams } from '@/types/api/monitor/operlog'
 
 const { proxy } = getCurrentInstance()
@@ -166,9 +146,6 @@ const detailVisible = ref<boolean>(false)
 const detailRow = ref<SysOperLog>({})
 const loading = ref<boolean>(true)
 const showSearch = ref<boolean>(true)
-const ids = ref<number[]>([])
-const single = ref<boolean>(true)
-const multiple = ref<boolean>(true)
 const total = ref<number>(0)
 const title = ref<string>("")
 const dateRange = ref<string[]>([])
@@ -213,12 +190,6 @@ function resetQuery() {
   proxy.$refs["operlogRef"].sort(defaultSort.value.prop, defaultSort.value.order)
 }
 
-/** 多选框选中数据 */
-function handleSelectionChange(selection: SysOperLog[]) {
-  ids.value = selection.map(item => item.operId!)
-  multiple.value = !selection.length
-}
-
 /** 排序触发事件 */
 function handleSortChange(column: any) {
   queryParams.value.orderByColumn = column.prop
@@ -230,27 +201,6 @@ function handleSortChange(column: any) {
 function handleDetail(row: SysOperLog) {
   detailRow.value = row
   detailVisible.value = true
-}
-
-/** 删除按钮操作 */
-function handleDelete(row?: SysOperLog) {
-  const operIds = row?.operId || ids.value
-  proxy.$modal.confirm('是否确认删除日志编号为"' + operIds + '"的数据项?').then(function () {
-    return delOperlog(operIds)
-  }).then(() => {
-    getList()
-    proxy.$modal.msgSuccess("删除成功")
-  }).catch(() => {})
-}
-
-/** 清空按钮操作 */
-function handleClean() {
-  proxy.$modal.confirm("是否确认清空所有操作日志数据项?").then(function () {
-    return cleanOperlog()
-  }).then(() => {
-    getList()
-    proxy.$modal.msgSuccess("清空成功")
-  }).catch(() => {})
 }
 
 /** 导出按钮操作 */

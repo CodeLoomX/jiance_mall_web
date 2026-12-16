@@ -25,6 +25,7 @@ export interface CmsBanner extends BaseEntity {
 
 /** 企业简介与联系我们 JSON 结构 */
 export interface CompanyProfileContent {
+  contactId?: number
   stockCode?: string
   website?: string
   hotline?: string

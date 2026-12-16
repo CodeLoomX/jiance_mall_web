@@ -38,10 +38,9 @@
           </tbody>
         </table>
         <div v-if="!total && !loading" class="ops-empty">{{ empty || '暂无记录' }}</div>
-        <footer class="ops-pages" v-if="total">
+        <footer class="ops-pages">
           <span>共 {{ total }} 条</span>
           <el-pagination
-            v-if="total > 10"
             v-model:current-page="page"
             v-model:page-size="size"
             :total="total"

@@ -11,7 +11,7 @@
         orders ? '收款时间' : '申请时间'
       ]"
       :widths="['', '14%', '12%', '13%', '12%', '15%']"
-      action-width="105px"
+      action-width="148px"
       v-model:page="page"
       v-model:size="size"
       :total="total"
@@ -23,18 +23,22 @@
       @load="load"
     >
       <template #actions>
-        <el-radio-group v-model="section" @change="clear">
+        <el-radio-group v-model="section" @change="switchSection">
           <el-radio-button value="order">交易订单</el-radio-button>
           <el-radio-button value="inquiry">联系申请</el-radio-button>
         </el-radio-group>
         <el-button v-if="can('business:' + section + ':export')" icon="Download" @click="exportRows">导出</el-button>
-        <el-button v-if="orders && can(prefix + 'manual')" type="primary" icon="Plus" @click="manual?.start()"
+        <el-button
+          v-if="orders && !query.scheduleId && can(prefix + 'manual') && (can('business:scope:course') || can('business:scope:product'))"
+          type="primary"
+          icon="Plus"
+          @click="startManual"
           >线下补录</el-button
         >
         <el-button icon="Refresh" aria-label="刷新" @click="load" />
       </template>
       <template #filters>
-        <el-tag v-if="query.memberId" closable @close="forget('memberId')">用户 ID {{ query.memberId }}</el-tag>
+        <el-tag v-if="query.memberId" closable @close="forget('memberId')">客户 ID {{ query.memberId }}</el-tag>
         <el-tag v-if="query.scheduleId" closable @close="forget('scheduleId')">班期 ID {{ query.scheduleId }}</el-tag>
         <el-tag v-if="query.todo" closable @close="forget('todo')">待处理</el-tag>
         <el-input
@@ -43,9 +47,26 @@
           :placeholder="orders ? '订单号、项目、姓名、电话' : '项目、姓名、电话'"
           @clear="search"
         />
-        <el-select v-model="query.type" clearable placeholder="项目类型" @change="search">
-          <el-option label="课程" value="course" /><el-option label="商品" value="product" />
-          <el-option v-if="!orders" label="到访预约" value="visit" />
+        <el-select v-if="!query.scheduleId" v-model="query.type" clearable placeholder="项目类型" @change="changeType">
+          <el-option v-if="can('business:scope:course')" label="课程" value="course" />
+          <el-option v-if="can('business:scope:product')" label="商品" value="product" />
+          <el-option v-if="!orders && can('business:scope:visit')" label="到访预约" value="visit" />
+        </el-select>
+        <el-select
+          v-if="
+            !query.scheduleId &&
+            query.type !== 'visit' &&
+            (can('business:scope:course') || can('business:scope:product'))
+          "
+          class="ops-wide"
+          v-model="itemKey"
+          clearable
+          filterable
+          :placeholder="query.type ? '选择' + states[query.type] : '选择课程或商品'"
+          @change="search"
+          @visible-change="reloadItems"
+        >
+          <el-option v-for="item in itemOptions" :key="item.key" :value="item.key" :label="item.label" />
         </el-select>
         <el-select v-if="orders" v-model="query.method" clearable placeholder="收款方式" @change="search">
           <el-option v-for="key in ['offline', 'mock']" :key="key" :label="states[key]" :value="key" />
@@ -71,11 +92,9 @@
         </el-select>
         <el-select v-model="query.status" clearable :placeholder="orders ? '履约状态' : '跟进状态'" @change="search">
           <el-option
-            v-for="key in orders
-              ? ['pending_confirm', 'scheduled', 'pending_delivery', 'completed', 'refunded', 'voided']
-              : ['pending', 'contacted', 'callback', 'closed']"
+            v-for="key in statusOptions"
             :key="key"
-            :label="states[key]"
+            :label="key === 'pending' && query.type === 'visit' ? '待确认' : states[key]"
             :value="key"
           />
         </el-select>
@@ -100,36 +119,67 @@
         <el-checkbox
           class="optional"
           :class="{ collapsed: !more }"
+          v-if="query.type !== 'visit'"
           v-model="query.due"
           true-value="1"
           false-value=""
           @change="search"
           >回访到期</el-checkbox
         >
+        <el-checkbox
+          v-model="query.unlinked"
+          class="optional"
+          :class="{ collapsed: !more }"
+          true-value="1"
+          false-value=""
+          @change="search"
+          >未关联客户</el-checkbox
+        >
+        <el-checkbox
+          v-if="orders"
+          v-model="query.historical"
+          class="optional"
+          :class="{ collapsed: !more }"
+          true-value="1"
+          false-value=""
+          @change="search"
+          >历史补录</el-checkbox
+        >
       </template>
       <tr v-for="item in rows" :key="item.id">
         <td>
           <div class="ops-name">{{ item.itemName }}</div>
-          <small>{{ item.name }}{{ item.scheduleName ? ' · ' + item.scheduleName : '' }}</small>
+          <small
+            >{{ item.name }}{{ !item.memberId ? ' · 访客' : ''
+            }}{{ item.scheduleName ? ' · ' + item.scheduleName : '' }}</small
+          >
+          <small v-if="item.orderStatus === 'pending_schedule' && item.buyerRemark">{{ item.buyerRemark }}</small>
         </td>
         <td data-label="联系电话">{{ item.phone }}</td>
         <td :data-label="orders ? '金额' : '类型'">
           {{ orders ? money(item.amountFen) : states[item.kind!]
-          }}<small v-if="orders">{{ states[item.payMethod] }}</small>
+          }}<small v-if="orders">{{ item.historical ? '历史补录' : states[item.payMethod] }}</small>
         </td>
         <td data-label="状态">
           <span class="ops-status" :class="{ live: item.payStatus === 'paid' || item.status === 'callback' }">{{
-            states[orders ? item.payStatus : item.status]
+            recordStatus(item)
           }}</span>
+          <small v-if="item.kind === 'visit'">{{ item.receptionTime?.slice(0, 16) || item.visitDate }}</small>
           <small v-if="item.payStatus === 'paid'">{{ states[item.orderStatus] }}</small>
         </td>
         <td data-label="跟进人">
           {{ item.actor || '—' }}<small v-if="item.nextTime">{{ item.nextTime.slice(5, 16) }}</small>
         </td>
         <td data-label="时间">{{ (item.payTime || item.createTime).slice(0, 16) }}</td>
-        <td><el-button v-if="can(prefix + 'query')" link type="primary" @click="show(item.id)">查看</el-button></td>
+        <td>
+          <el-button v-if="can(prefix + 'query')" link type="primary" @click="show(item.id)">查看</el-button>
+          <el-button v-if="mayAssign && item.payStatus === 'paid' && item.orderStatus === 'pending_schedule'"
+            link type="primary" @click="assignment?.start({ order: item })">排班</el-button>
+        </td>
       </tr>
     </Workspace>
+    <AssignStudents ref="assignment" @saved="refreshDetail" />
+    <CustomerLink ref="link" @saved="refreshDetail" />
     <ManualOrder ref="manual" @saved="openRelated('order', $event)" />
     <el-drawer
       v-model="open"
@@ -142,7 +192,7 @@
       <template v-if="current">
         <div class="section-head">
           <h2>{{ current.itemName }}</h2>
-          <span>{{ states[orders ? current.payStatus : current.status] }}</span>
+          <span>{{ recordStatus(current) }}</span>
         </div>
         <dl>
           <template v-if="orders">
@@ -156,10 +206,12 @@
             <dd v-if="current.refundTime">{{ current.refundTime }}</dd>
             <template v-if="current.payMethod === 'offline'">
               <dt>登记时间</dt>
-              <dd>{{ current.createTime }}</dd>
+              <dd>{{ current.createTime }}{{ current.historical ? ' · 历史补录' : '' }}</dd>
               <template v-if="current.scheduleName"
                 ><dt>名额来源</dt>
-                <dd>{{ current.snapshot?.counted ? '原有名额' : '新增报名' }}</dd></template
+                <dd>
+                  {{ current.snapshot?.counted ? '原有名额' : current.historical ? '补计人数' : '教务排班' }}
+                </dd></template
               >
               <template v-if="current.sourceInquiryId"
                 ><dt>来源</dt>
@@ -186,7 +238,27 @@
             <dd>{{ current.buyerRemark }}</dd></template
           >
           <dt>联系人</dt>
-          <dd>{{ current.name }} {{ current.memberId ? ' · ID ' + current.memberId : ' · 访客' }}</dd>
+          <dd>
+            {{ current.name }} ·
+            <template v-if="current.memberId">
+              <el-button
+                v-if="can('business:customer:list', 'business:customer:query') && !current.customerArchived"
+                link
+                type="primary"
+                @click="router.push({ path: '/trade/customer', query: { id: current.memberId } })"
+                >客户 #{{ current.memberId }}</el-button
+              >
+              <span v-else>客户 #{{ current.memberId }}{{ current.customerArchived ? '（已归档）' : '' }}</span>
+            </template>
+            <template v-else>访客</template>
+            <el-button
+              v-if="!current.memberId && can('business:customer:link', 'business:customer:list')"
+              link
+              type="primary"
+              @click="link?.start(current)"
+              >关联客户</el-button
+            >
+          </dd>
           <dt>联系电话</dt>
           <dd>
             {{ current.phone }}
@@ -195,7 +267,7 @@
             >
           </dd>
           <template v-if="current.scheduleName">
-            <dt>报名班期</dt>
+            <dt>初次安排</dt>
             <dd>
               {{ current.scheduleName }} · {{ current.startDate }} {{ current.startTime?.slice(0, 5) }} ·
               {{ current.location }}
@@ -203,14 +275,14 @@
             <template
               v-if="
                 current.current &&
-                (current.current.startDate !== current.startDate ||
+                (current.current.scheduleName !== current.scheduleName || current.current.startDate !== current.startDate ||
                   current.current.startTime !== current.startTime ||
                   current.current.location !== current.location)
               "
             >
               <dt>当前安排</dt>
               <dd>
-                {{ current.current?.startDate }} {{ current.current?.startTime?.slice(0, 5) }} ·
+                {{ current.current?.scheduleName }} · {{ current.current?.startDate }} {{ current.current?.startTime?.slice(0, 5) }} ·
                 {{ current.current?.location }}
               </dd></template
             >
@@ -234,20 +306,38 @@
             ><dt>预约日期</dt>
             <dd>{{ current.visitDate }}</dd></template
           >
+          <template v-if="current.receptionTime">
+            <dt>接待时间</dt>
+            <dd>{{ current.receptionTime }}</dd>
+            <dt>接待地址</dt>
+            <dd>{{ current.receptionAddress }}</dd>
+            <template v-if="current.receptionNote"
+              ><dt>接待说明</dt>
+              <dd>{{ current.receptionNote }}</dd></template
+            >
+          </template>
           <template v-if="current.detail"
             ><dt>需求</dt>
             <dd>{{ current.detail }}</dd></template
           >
         </dl>
+        <Reception v-if="current.kind === 'visit'" :row="current" @saved="refreshDetail" />
         <div class="ops-actions" v-if="orders">
           <el-button
-            v-if="current.payMethod === 'offline' && can(prefix + 'void') && canFollow"
+            v-if="
+              current.payMethod === 'offline' &&
+              can(prefix + 'void') &&
+              canCorrect &&
+              (canFollow || (current.historical && current.payStatus === 'paid' && current.orderStatus === 'completed'))
+            "
             :disabled="busy"
             @click="closeOffline(false)"
             >撤销补录</el-button
           >
           <el-button
-            v-if="current.payMethod === 'offline' && can(prefix + 'refund', prefix + 'manual') && canFollow"
+            v-if="
+              current.payMethod === 'offline' && can(prefix + 'refund', prefix + 'manual') && canCorrect && canFollow
+            "
             :disabled="busy"
             @click="closeOffline(true)"
             >登记线下退款</el-button
@@ -257,6 +347,10 @@
             <el-button @click="processOrder('reject', '驳回退款')">驳回退款</el-button>
           </template>
           <template v-if="can(prefix + 'handle') && current.payStatus === 'paid'">
+            <el-button v-if="mayAssign && current.orderStatus === 'pending_schedule'" type="primary"
+              @click="assignment?.start({ order: current })">分配班级</el-button>
+            <el-button v-if="mayAssign && current.orderStatus === 'scheduled' && current.current?.future &&
+              current.assignedAt" @click="unassign(current)">取消排班</el-button>
             <el-button
               v-if="current.orderStatus === 'pending_confirm'"
               type="primary"
@@ -266,6 +360,8 @@
             <el-button
               v-if="['scheduled', 'pending_delivery'].includes(current.orderStatus)"
               type="primary"
+              :disabled="courseNotStarted"
+              :title="courseNotStarted ? '尚未开班' : undefined"
               @click="processOrder('complete', current.bizType === 'course' ? '完成课程' : '确认交付')"
               >{{ current.bizType === 'course' ? '完成课程' : '确认交付' }}</el-button
             >
@@ -321,18 +417,43 @@
   </div>
 </template>
 <script setup lang="ts" name="Order">
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { download } from '@/utils/request'
+import { useTradeItems } from './useTradeItems'
+import CustomerLink from '../customer/CustomerLink.vue'
+import Reception from './Reception.vue'
 import ManualOrder from './ManualOrder.vue'
+import AssignStudents from './AssignStudents.vue'
 import { computed, watch, onActivated, onDeactivated, onMounted, onUnmounted, ref } from '@vue/runtime-core'
 import { ElMessageBox } from 'element-plus'
 import Workspace from '@/components/Operations/Workspace.vue'
-import { can, invalid, useWorkspace, confirmAction } from '@/components/Operations/workspace'
-import { detail, list, send, money, states, type RecordRow, type Filters } from '@/api/business'
+import { can, invalid, useWorkspace, confirmAction, nowBJ } from '@/components/Operations/workspace'
+import {
+  detail,
+  list,
+  send,
+  money,
+  states,
+  recordStatus,
+  type RecordRow,
+  type Filters,
+  type Member
+} from '@/api/business'
 const prefix = 'business:order:'
 const route = useRoute()
+const router = useRouter()
 const path = route.path
 const section = ref(route.query.section === 'inquiry' ? 'inquiry' : 'order')
+const link = ref<InstanceType<typeof CustomerLink>>()
+const assignment = ref<InstanceType<typeof AssignStudents>>()
+const mayAssign = can(prefix + 'handle', 'business:scope:course', 'business:course:schedule:list')
+async function unassign(row: RecordRow) {
+  if (!(await confirmAction('将' + row.name + '移回待排班名单并释放名额，保留已付款订单？', '取消排班'))) return
+  await run(async () => {
+    await send('order/unassign', { scheduleId: row.scheduleId, version: row.current?.version, orderIds: [row.id] })
+    if (open.value) await show(row.id)
+  })
+}
 const manual = ref<InstanceType<typeof ManualOrder>>()
 const orders = computed(() => section.value === 'order')
 const dates = ref<string[]>([])
@@ -341,8 +462,19 @@ const current = ref<RecordRow>()
 const canFollow = computed(() =>
   orders.value
     ? current.value?.payStatus === 'paid' && current.value?.orderStatus !== 'completed'
-    : current.value?.status !== 'closed'
+    : current.value?.kind !== 'visit' && current.value?.status !== 'closed'
 )
+const courseNotStarted = computed(() => {
+  const row = current.value
+  if (!row || row.bizType !== 'course') return false
+  const plan = row.current || row
+  return !plan.startDate || plan.startDate + ' ' + (plan.startTime || '23:59:59') > nowBJ()
+})
+const canCorrect = computed(() => !current.value?.historical || can(prefix + 'history'))
+async function refreshDetail() {
+  if (open.value && current.value) await show(current.value.id)
+  await load()
+}
 const filters = (q: Filters) => ({ ...q, from: dates.value?.[0], to: dates.value?.[1] })
 function exportRows() {
   return download('/admin/' + section.value + '/export', filters(query.value), states[section.value] + '.xlsx', {
@@ -355,17 +487,77 @@ const note = ref(''),
 const { query, open, beginEdit, rows, page, size, total, loading, busy, failed, load, search, reset, run } =
   useWorkspace(
     (q: Filters) => list<RecordRow>(section.value, filters(q)),
-    (): Filters => ({})
+    (): Filters => ({}),
+    () => reloadItems()
   )
-const moreCount = computed(() => [query.value.pay, query.value.actor, query.value.due].filter(Boolean).length)
+const { reloadItems, itemKey, itemOptions, selectedItem } = useTradeItems(query)
+const moreCount = computed(
+  () =>
+    [query.value.pay, query.value.actor, query.value.due, query.value.historical, query.value.unlinked].filter(Boolean)
+      .length
+)
+const statusOptions = computed(() => {
+  if (orders.value) {
+    const options = []
+    if (query.value.type !== 'product' && can('business:scope:course')) {
+      if (!query.value.scheduleId) options.push('pending_schedule')
+      options.push('pending_confirm', 'scheduled')
+    }
+    if (!query.value.scheduleId && query.value.type !== 'course' && can('business:scope:product')) options.push('pending_delivery')
+    return [...options, 'completed', 'refunded', 'voided']
+  }
+  if (query.value.type === 'visit') return ['pending', 'confirmed', 'arrived', 'cancelled', 'closed']
+  const basic = ['pending', 'contacted', 'callback', 'closed']
+  return !query.value.type && can('business:scope:visit') ? [...basic, 'confirmed', 'arrived', 'cancelled'] : basic
+})
+function changeType() {
+  query.value.itemId = undefined
+  query.value.status = undefined
+  if (query.value.type === 'visit') query.value.due = undefined
+  search()
+}
 function forget(key: 'memberId' | 'scheduleId' | 'todo') {
   delete query.value[key]
+  search()
+}
+async function startManual() {
+  const q = query.value
+  const selected = selectedItem.value
+  if (q.itemId && !selected) return invalid('请重新选择课程或商品')
+  if (selected?.state === 'deleted') return invalid('已删除的项目仅可查历史单据，请更换项目后补录')
+  if (selected?.state === 'offline' && !can(prefix + 'history')) return invalid('下架项目需要历史补录权限')
+  let customer: Member | undefined
+  if (q.memberId) {
+    if (!can('business:customer:query', 'business:customer:list')) return invalid('请先清除客户筛选再登记')
+    const active = beginEdit()
+    customer = await detail<Member>('customer/' + q.memberId)
+    if (!active() || q !== query.value) return
+    if (customer.status !== '1') return invalid('该客户已停用，无法登记')
+  }
+  manual.value?.start(undefined, {
+    customer,
+    type: q.type,
+    itemId: q.itemId ? Number(q.itemId) : undefined,
+    historical: q.historical === '1' || selected?.state === 'offline'
+  })
+}
+function switchSection() {
+  const { itemId, type, memberId, scheduleId } = query.value
+  beginEdit()
+  dates.value = []
+  current.value = undefined
+  query.value = {
+    memberId,
+    itemId,
+    type: itemId ? type : undefined,
+    scheduleId: orders.value ? scheduleId : undefined
+  }
   search()
 }
 function openRelated(area: string, id: number) {
   open.value = false
   section.value = area
-  clear()
+  switchSection()
   if (can(prefix + 'query')) show(id)
 }
 function clear() {
@@ -459,6 +651,7 @@ function follow() {
 function applyLink() {
   if (route.path !== path) return
   const q = route.query
+  const type = (q.type === 'course' || q.type === 'product') && can('business:scope:' + q.type) ? q.type : undefined
   beginEdit()
   open.value = false
   current.value = undefined
@@ -467,7 +660,10 @@ function applyLink() {
   const n = (v: unknown) => (typeof v === 'string' && /^[1-9][0-9]*$/.test(v) ? v : undefined)
   query.value = {
     memberId: n(q.memberId),
+    type,
+    itemId: type ? n(q.itemId) : undefined,
     scheduleId: orders.value ? n(q.scheduleId) : undefined,
+    status: orders.value && q.status === 'pending_schedule' ? 'pending_schedule' : undefined,
     todo: q.todo === '1' ? '1' : undefined
   }
   if (!orders.value && q.status === 'pending') query.value.status = 'pending'

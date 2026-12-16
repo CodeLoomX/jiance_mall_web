@@ -11,6 +11,7 @@ export interface CourseQueryParams extends PageDomain {
 
 /** 认证课程实体（金额以分为单位） */
 export interface BizCourse extends BaseEntity {
+  contactId?: number
   onlinePayEnabled?: boolean
   version?: number
   id?: number
@@ -19,7 +20,6 @@ export interface BizCourse extends BaseEntity {
   category: string
   categoryName?: string
   categoryIcon?: string
-  scheduleCount?: number
   totalHours?: number
   trainingDays?: number
   teachingMode?: string
@@ -38,6 +38,7 @@ export interface BizCourse extends BaseEntity {
 /** 开班计划查询参数 */
 export interface ScheduleQueryParams extends PageDomain {
   courseId?: number
+  unmatchedOnly?: boolean
   month?: string
   scheduleName?: string
   enrollStatus?: string
@@ -55,6 +56,7 @@ export interface BizCourseSchedule extends BaseEntity {
   startTime?: string
   deadline?: string
   enrollmentOpen?: boolean
+  historical?: boolean
   unavailableReason?: string
   location: string
   capacity: number
@@ -66,6 +68,9 @@ export interface BizCourseSchedule extends BaseEntity {
 
 /** 班期已报名学员名单项 */
 export interface ScheduleStudentVO {
+  itemName: string
+  orderId: number
+  memberId?: number
   payMethod: string
   orderNo: string
   studentName: string
@@ -73,6 +78,7 @@ export interface ScheduleStudentVO {
   orderStatus: string
   buyerRemark?: string
   createTime?: string
+  payTime?: string
 }
 
 export interface CourseCategory {

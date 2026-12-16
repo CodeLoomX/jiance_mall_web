@@ -2,9 +2,9 @@
   <div class="ops-page">
     <Workspace
       title="认证课程管理"
-      :columns="['课程名称', '授课安排', '学费', '班期', '上架状态']"
-      :widths="['', '19%', '12%', '10%', '13%']"
-      action-width="200px"
+      :columns="['课程名称', '授课安排', '学费', '上架状态']"
+      :widths="['', '23%', '16%', '15%']"
+      action-width="236px"
       v-model:page="page"
       v-model:size="size"
       :total="total"
@@ -59,16 +59,8 @@
           {{ row.hoursDesc || '课时待补全'
           }}<small>{{ [row.teachingMode, row.classType].filter(Boolean).join(' · ') }}</small>
         </td>
-        <td data-label="学费">{{ currency.format(row.priceFen / 100) }}<small>{{ row.onlinePayEnabled ? '在线支付' : '联系顾问' }}</small></td>
-        <td data-label="班期">
-          <el-button
-            v-if="can('business:course:schedule:list')"
-            link
-            type="primary"
-            @click="router.push({ path: '/business/schedule', query: { courseId: row.id } })"
-            >{{ row.scheduleCount == null ? '查看班期' : row.scheduleCount + ' 期' }}</el-button
-          >
-          <span v-else>{{ row.scheduleCount ?? '—' }}</span>
+        <td data-label="学费">
+          {{ currency.format(row.priceFen / 100) }}<small>{{ row.onlinePayEnabled ? '在线支付' : '联系顾问' }}</small>
         </td>
         <td data-label="上架状态">
           <span class="ops-status" :class="{ live: row.status === '1' }">{{
@@ -82,23 +74,19 @@
             :last="(page - 1) * size + Number(i) + 1 === total"
             @move="(d: Direction) => move(Number(i), d, () => moveCourse(row.id!, d))"
           />
-          <div v-else class="ops-actions">
-            <el-button link type="primary" v-if="editable" @click="edit(row)">编辑</el-button>
-            <el-button link v-if="can(permission + 'edit')" @click="toggle(row)">{{
-              row.status === '1' ? '下架' : '上架'
-            }}</el-button>
-            <el-dropdown v-if="can(permission + 'remove')" trigger="click">
-              <el-button link aria-label="更多操作" icon="MoreFilled" />
-              <template #dropdown
-                ><el-dropdown-menu>
-                  <el-dropdown-item v-if="can(permission + 'remove')" @click="drop(row)">删除</el-dropdown-item>
-                </el-dropdown-menu></template
-              >
-            </el-dropdown>
-          </div>
+          <SaleActions
+            v-else
+            type="course"
+            @toggle="toggle(row)"
+            @remove="drop(row)"
+            :row="row"
+            @edit="edit(row)"
+            @manual="manual?.start(undefined, $event)"
+          />
         </td>
       </tr>
     </Workspace>
+    <ManualOrder ref="manual" @saved="load" />
     <EditorPanel
       v-model="open"
       :value="form"
@@ -107,9 +95,7 @@
       @save="submit"
       :width="660"
     >
-      <el-form-item label="课程名称" required
-        ><el-input v-model="form.name" maxlength="120" clearable
-      /></el-form-item>
+      <el-form-item label="课程名称" required><el-input v-model="form.name" maxlength="120" clearable /></el-form-item>
       <div class="ops-grid">
         <el-form-item label="认证类别" required>
           <el-select v-model="form.category" filterable placeholder="选择类别">
@@ -123,7 +109,13 @@
           </el-select>
         </el-form-item>
         <el-form-item :label="form.id && form.status === '1' ? '学费（下架后可改）' : '学费（元）'" required
-          ><el-input-number v-model="form.price" :disabled="!!form.id && form.status === '1'" :controls="false" :precision="2" :min="0" :max="21474836.47"
+          ><el-input-number
+            v-model="form.price"
+            :disabled="!!form.id && form.status === '1'"
+            :controls="false"
+            :precision="2"
+            :min="0"
+            :max="21474836.47"
         /></el-form-item>
         <el-form-item label="总课时" required
           ><el-input-number v-model="form.totalHours" :min="1" :precision="0" controls-position="right"
@@ -152,6 +144,7 @@
             <el-option v-for="v in classTypes" :key="v" :value="v" :label="v" /> </el-select
         ></el-form-item>
       </div>
+      <ContactSelect v-model="form.contactId" />
       <el-form-item label="课程简介" :required="form.status === '1'"
         ><el-input type="textarea" v-model="form.intro" :autosize="{ minRows: 3, maxRows: 9 }"
       /></el-form-item>
@@ -194,15 +187,18 @@ import {
   moveCourse
 } from '@/api/course'
 import type { BizCourse, CourseCategory, CourseQueryParams } from '@/types/api/course'
+import ManualOrder from '../order/ManualOrder.vue'
 import Workspace from '@/components/Operations/Workspace.vue'
 import EditorPanel from '@/components/Operations/EditorPanel.vue'
 import type { Direction } from '@/components/Operations/workspace'
 import RowOrder from '@/components/Operations/RowOrder.vue'
+import ContactSelect from '@/components/Operations/ContactSelect.vue'
+import SaleActions from '@/components/Operations/SaleActions.vue'
 import Photo from '@/components/Operations/Photo.vue'
 import { media } from '@/components/Operations/media'
 import { can, invalid, useWorkspace } from '@/components/Operations/workspace'
+const manual = ref<InstanceType<typeof ManualOrder>>()
 const permission = 'business:course:'
-const editable = can(permission + 'edit', permission + 'query')
 const router = useRouter(),
   route = useRoute()
 const currency = new Intl.NumberFormat('zh-CN', {
@@ -324,7 +320,6 @@ async function toggle(row: BizCourse) {
   return run(() => changeCourseStatus(row.id!, off ? '0' : '1', row.version), off ? '已下架' : '已上架')
 }
 function drop(row: BizCourse) {
-  if (row.scheduleCount) return invalid('课程已有开班计划，请改用下架')
   return remove(row.name, () => delCourse(row.id!))
 }
 </script>

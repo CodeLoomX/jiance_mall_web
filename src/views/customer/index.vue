@@ -1,10 +1,10 @@
 <template>
   <div class="ops-page">
     <Workspace
-      title="小程序用户"
-      :columns="['用户', '姓名 / 手机', '公司或单位 / 标签', '累计消费', '报名 / 咨询', '状态 / 最近登录', '备注']"
-      :widths="['', '13%', '17%', '11%', '10%', '14%', '10%']"
-      action-width="155px"
+      title="客户管理"
+      :columns="['客户', '联系电话', '公司或单位 / 标签', '累计消费', '报名 / 咨询', '来源 / 状态']"
+      :widths="['', '13%', '18%', '12%', '11%', '13%']"
+      action-width="158px"
       v-model:page="page"
       v-model:size="size"
       :total="total"
@@ -16,15 +16,34 @@
       @reset="clear"
     >
       <template #actions>
+        <el-button v-if="can(prefix + 'add')" type="primary" icon="Plus" @click="editor?.start()">新增客户</el-button>
         <el-button v-if="can(prefix + 'export')" icon="Download" @click="exportCustomers">导出</el-button>
         <el-button icon="Refresh" @click="load">刷新</el-button>
       </template>
       <template #filters>
         <el-input v-model.trim="query.keyword" placeholder="ID、姓名、昵称、电话、单位" clearable @clear="search" />
-        <el-select v-model="query.tag" filterable clearable placeholder="客户标签" @change="search">
+        <el-input
+          v-if="can(prefix + 'openid')"
+          v-model.trim="query.openid"
+          maxlength="128"
+          clearable
+          placeholder="微信 OpenID 精确查询"
+          @clear="search"
+        />
+        <el-select class="ledger-select" v-model="query.source" clearable placeholder="客户来源" @change="search">
+          <el-option label="微信用户" value="wechat" /><el-option label="线下建档" value="offline" />
+        </el-select>
+        <el-select
+          class="ledger-select"
+          v-model="query.tag"
+          filterable
+          clearable
+          placeholder="客户标签"
+          @change="search"
+        >
           <el-option v-for="tag in knownTags" :key="tag" :label="tag" :value="tag" />
         </el-select>
-        <el-select v-model="query.status" clearable placeholder="账号状态" @change="search">
+        <el-select class="ledger-select" v-model="query.status" clearable placeholder="账号状态" @change="search">
           <el-option label="正常" value="1" /><el-option label="已拉黑" value="0" />
         </el-select>
         <el-date-picker
@@ -32,8 +51,8 @@
           type="daterange"
           value-format="YYYY-MM-DD"
           range-separator="至"
-          start-placeholder="注册起始日期"
-          end-placeholder="注册截止日期"
+          start-placeholder="建档开始"
+          end-placeholder="建档结束"
           :editable="false"
           @change="search"
         />
@@ -41,15 +60,21 @@
       <tr v-for="row in rows" :key="row.id">
         <td>
           <div class="ops-record">
-            <el-avatar :src="media(row.avatarUrl)" :size="38">{{ (row.nickname || '微').slice(0, 1) }}</el-avatar>
+            <el-avatar :src="media(row.avatarUrl)" :size="38">{{ title(row).slice(0, 1) }}</el-avatar>
             <div>
-              <div class="ops-name">{{ row.nickname || '微信用户' }}</div>
+              <div class="ops-name">{{ row.realName || row.nickname || '微信用户' }}</div>
               <small>ID {{ row.id }}</small>
+              <el-tooltip v-if="row.openid" :content="row.openid" placement="top">
+                <button class="openid" type="button" aria-label="复制微信 OpenID" @click="copyId(row.openid)">
+                  OpenID ·
+                  {{ row.openid.length > 12 ? row.openid.slice(0, 4) + '…' + row.openid.slice(-6) : row.openid }}
+                </button>
+              </el-tooltip>
             </div>
           </div>
         </td>
         <td data-label="联系方式">
-          {{ row.realName || '—' }}<small>{{ row.phone }}</small>
+          {{ row.phone || '—' }}
         </td>
         <td data-label="单位与标签">
           <div class="remark">{{ row.company || '—' }}</div>
@@ -66,26 +91,40 @@
         </td>
         <td data-label="累计消费">{{ money(row.totalSpentFen) }}</td>
         <td data-label="报名 / 咨询">{{ row.registrationCount }} / {{ row.inquiryCount }}</td>
-        <td data-label="状态 / 最近登录">
-          <span class="ops-status" :class="{ live: row.online }">{{
-            row.status === '0' ? '已拉黑' : row.online ? '在线' : '离线'
+        <td data-label="来源 / 状态">
+          <span v-if="offline(row)">线下建档</span>
+          <span v-else class="ops-status" :class="{ live: row.online }">{{
+            row.status === '0' ? '已拉黑' : row.online ? '微信在线' : '微信离线'
           }}</span>
-          <small>{{ row.lastLoginTime?.slice(0, 16) }}</small>
-        </td>
-        <td data-label="备注">
-          <div class="remark">{{ row.remark || '—' }}</div>
+          <small>{{ (offline(row) ? row.createTime : row.lastLoginTime)?.slice(0, 16) }}</small>
         </td>
         <td>
           <div class="ops-actions">
             <el-button link type="primary" v-if="can(prefix + 'query')" @click="show(row)">详情</el-button>
-            <el-button link v-if="can(prefix + 'edit')" @click="edit(row)">编辑</el-button>
+            <el-button link v-if="can(prefix + 'edit')" @click="editor?.start(row)">编辑</el-button>
             <el-button link v-else-if="can(prefix + 'remark')" @click="change(row, 'remark')">备注</el-button>
-            <el-dropdown v-if="can(prefix + 'block') || can(prefix + 'remove')" trigger="click">
+            <el-dropdown
+              v-if="
+                (mayOrder && row.status === '1') ||
+                (!offline(row) && can(prefix + 'block')) ||
+                can(prefix + 'remove') ||
+                (offline(row) && mayMerge)
+              "
+              trigger="click"
+            >
               <el-button link aria-label="更多操作" icon="MoreFilled" />
               <template #dropdown
                 ><el-dropdown-menu>
                   <el-dropdown-item
-                    v-if="can(prefix + 'block')"
+                    v-if="mayOrder && row.status === '1'"
+                    @click="manual?.start(undefined, { customer: row })"
+                    >补录</el-dropdown-item
+                  >
+                  <el-dropdown-item v-if="offline(row) && mayMerge" @click="link?.start(row)"
+                    >合并至微信用户</el-dropdown-item
+                  >
+                  <el-dropdown-item
+                    v-if="!offline(row) && can(prefix + 'block')"
                     @click="change(row, row.status === '0' ? 'unblock' : 'block')"
                     >{{ row.status === '0' ? '解除拉黑' : '拉黑' }}</el-dropdown-item
                   >
@@ -97,28 +136,12 @@
         </td>
       </tr>
     </Workspace>
-    <EditorPanel v-model="editing" :value="form" :busy="busy" :title="'编辑客户 · ' + label" @save="save">
-      <el-form-item label="公司或单位"><el-input v-model.trim="form.company" clearable maxlength="120" /></el-form-item>
-      <el-form-item label="客户标签">
-        <el-select
-          v-model="form.tags"
-          multiple
-          filterable
-          allow-create
-          default-first-option
-          placeholder="选择或输入标签，回车添加"
-          :multiple-limit="8"
-        >
-          <el-option v-for="tag in choices" :key="tag" :label="tag" :value="tag" />
-        </el-select>
-      </el-form-item>
-      <el-form-item v-if="can(prefix + 'remark')" label="内部备注">
-        <el-input v-model.trim="form.remark" type="textarea" :rows="3" maxlength="500" />
-      </el-form-item>
-    </EditorPanel>
+    <CustomerEditor ref="editor" :tags="knownTags" @saved="saved" />
+    <CustomerLink ref="link" @saved="merged" />
+    <ManualOrder ref="manual" @saved="orderSaved" />
     <el-drawer
       class="ops ops-panel"
-      title="用户详情"
+      title="客户档案"
       size="min(100vw,610px)"
       v-model="open"
       append-to-body
@@ -126,11 +149,33 @@
     >
       <template v-if="current">
         <div class="ops-record">
-          <el-avatar :src="media(current.avatarUrl)" :size="48">{{ (current.nickname || '微').slice(0, 1) }}</el-avatar>
+          <el-avatar :src="media(current.avatarUrl)" :size="48">{{ title(current).slice(0, 1) }}</el-avatar>
           <div>
-            <h2>{{ current.nickname || '微信用户' }}</h2>
-            ID {{ current.id }} · {{ current.status === '0' ? '已拉黑' : current.online ? '在线' : '离线' }}
+            <h2>{{ title(current) }}</h2>
+            ID {{ current.id }} ·
+            {{ offline(current) ? '线下建档' : current.status === '0' ? '已拉黑' : current.online ? '在线' : '离线' }}
           </div>
+        </div>
+        <div class="ops-actions customer-actions" v-if="current.status === '1'">
+          <el-button
+            v-if="can('business:order:manual', 'business:scope:course')"
+            type="primary"
+            @click="manual?.start(undefined, { customer: current, type: 'course' })"
+            >登记课程报名</el-button
+          >
+          <el-button
+            v-if="can('business:order:manual', 'business:scope:product')"
+            @click="manual?.start(undefined, { customer: current, type: 'product' })"
+            >登记商品成交</el-button
+          >
+          <el-button
+            v-if="
+              current.realName && current.phone && can(prefix + 'link', 'business:order:list', 'business:order:query')
+            "
+            @click="link?.choose(current)"
+            >关联已有单据</el-button
+          >
+          <el-button v-if="offline(current) && mayMerge" @click="link?.start(current)">合并至微信用户</el-button>
         </div>
         <div class="stats">
           <div>
@@ -150,6 +195,12 @@
           模拟消费 {{ money(current.mockSpentFen) }} · 模拟报名 {{ current.mockRegistrationCount }} 次
         </div>
         <dl>
+          <template v-if="current.openid">
+            <dt>微信 OpenID</dt>
+            <dd class="identity">
+              {{ current.openid }} <el-button link type="primary" @click="copyId(current.openid)">复制</el-button>
+            </dd>
+          </template>
           <dt>公司或单位</dt>
           <dd>{{ current.company || '—' }}</dd>
           <dt>客户标签</dt>
@@ -171,7 +222,7 @@
             <dd>{{ current.remark }}</dd>
           </template>
         </dl>
-        <details class="account-info">
+        <details v-if="!offline(current)" class="account-info">
           <summary>账号与登录信息</summary>
           <dl>
             <dt v-if="current.phone">号码来源</dt>
@@ -199,25 +250,47 @@
   </div>
 </template>
 <script setup lang="ts" name="Customer">
-import { ref, computed, onDeactivated } from '@vue/runtime-core'
-import { ElMessageBox } from 'element-plus'
+import { ref, watch } from '@vue/runtime-core'
+import { useRoute } from 'vue-router'
+import { ElMessageBox, ElMessage } from 'element-plus'
+import { useClipboard } from '@vueuse/core'
 import Workspace from '@/components/Operations/Workspace.vue'
-import EditorPanel from '@/components/Operations/EditorPanel.vue'
+import CustomerEditor from './CustomerEditor.vue'
+import CustomerLink from './CustomerLink.vue'
+import ManualOrder from '../order/ManualOrder.vue'
 import HistoryRecords from './HistoryRecords.vue'
 import { download } from '@/utils/request'
-import { can, invalid, useWorkspace } from '@/components/Operations/workspace'
+import { can, useWorkspace } from '@/components/Operations/workspace'
 import { media } from '@/components/Operations/media'
 import { list, detail, send, money, type Member, type Filters } from '@/api/business'
 const prefix = 'business:customer:'
+const { copy } = useClipboard({ legacy: true })
+async function copyId(value: string) {
+  try {
+    await copy(value)
+    ElMessage.success('已复制微信 OpenID')
+  } catch {
+    ElMessage.warning('请选中 OpenID 手动复制')
+  }
+}
 const dates = ref<string[]>([])
 const tab = ref('orders'),
   current = ref<Member>(),
   revision = ref(0)
 const knownTags = ref<string[]>([])
-const editing = ref(false),
-  label = ref('')
-const form = ref({ id: 0, profileVersion: 0, company: '', tags: [] as string[], remark: '' })
-const choices = computed(() => [...new Set([...knownTags.value, '企业客户', '工会职工', '学员', '重点跟进'])])
+const editor = ref<InstanceType<typeof CustomerEditor>>()
+const link = ref<InstanceType<typeof CustomerLink>>()
+const manual = ref<InstanceType<typeof ManualOrder>>()
+const mayOrder = can('business:order:manual') && (can('business:scope:course') || can('business:scope:product'))
+const mayMerge = can(
+  prefix + 'merge',
+  prefix + 'query',
+  'business:scope:course',
+  'business:scope:product',
+  'business:scope:visit'
+)
+const offline = (row: Member) => row.customerSource === 'offline'
+const title = (row: Member) => row.nickname || row.realName || '微信用户'
 const filters = (q: Filters) => ({ ...q, from: dates.value?.[0], to: dates.value?.[1] })
 const { query, open, beginEdit, rows, page, size, total, loading, busy, failed, load, search, reset, run } =
   useWorkspace(
@@ -235,51 +308,55 @@ function displayTags(tags: string[]) {
   if (chosen && tags.includes(chosen)) return [chosen, ...tags.filter((t) => t !== chosen)].slice(0, 2)
   return tags.slice(0, 2)
 }
-function edit(user: Member) {
-  label.value = user.realName || user.nickname || '用户 ' + user.id
-  form.value = {
-    id: user.id,
-    company: user.company || '',
-    profileVersion: user.profileVersion,
-    tags: [...user.tags],
-    remark: user.remark || ''
+async function saved(customer?: Member) {
+  if (customer?.id) {
+    dates.value = []
+    await reset()
+    if (can(prefix + 'query')) await show(customer)
+  } else await load()
+}
+async function merged(id: number, section: 'orders' | 'inquiries') {
+  if (current.value?.id === id && open.value) return refreshHistory(section)
+  open.value = false
+  await load()
+  if (can(prefix + 'query')) await show({ id })
+}
+function orderSaved() {
+  return refreshHistory('orders')
+}
+async function refreshHistory(section: 'orders' | 'inquiries') {
+  const active = current.value
+  await load()
+  if (open.value && active && current.value === active) {
+    await show(active, section)
+    revision.value++
   }
-  editing.value = true
 }
-function save() {
-  const tags = [...new Set(form.value.tags.map((t) => t.trim()))]
-  if (tags.some((t) => !t || t.length > 20)) return invalid('标签需为 1 至 20 个字符')
-  const data = form.value
-  return run(async () => {
-    await send(
-      'customer/' + data.id,
-      {
-        company: data.company,
-        tags,
-        profileVersion: data.profileVersion,
-        remark: can(prefix + 'remark') ? data.remark : undefined
-      },
-      'put'
-    )
-    editing.value = false
-  })
-}
-onDeactivated(() => {
-  editing.value = false
-})
 function clear() {
   dates.value = []
   reset()
 }
-async function show(row: Member) {
+async function show(row: Pick<Member, 'id'>, section: 'orders' | 'inquiries' = 'orders') {
   const check = beginEdit()
   const path = 'customer/' + row.id
   const user = await detail<Member>(path)
   if (!check()) return
   current.value = user
-  tab.value = 'orders'
+  tab.value = section
   open.value = true
 }
+const route = useRoute()
+watch(
+  () => route.fullPath,
+  () => {
+    if (route.path !== '/trade/customer') return
+    beginEdit()
+    open.value = false
+    const id = Number(route.query.id)
+    if (can(prefix + 'query') && Number.isSafeInteger(id) && id > 0) show({ id })
+  },
+  { immediate: true }
+)
 async function phone() {
   const user = current.value!
   const result = await send<{ phone: string }>('customer/' + user.id + '/phone')
@@ -305,6 +382,53 @@ async function change(row: Member, action: 'remark' | 'block' | 'unblock' | 'rem
 }
 </script>
 <style scoped>
+.ops-record .el-avatar {
+  flex: none;
+  background: #e8f0fd;
+  color: #275699;
+}
+.ops-record > div {
+  min-width: 0;
+}
+.identity {
+  user-select: all;
+}
+.ops-record .openid {
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: copy;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.ops-record .openid:hover {
+  color: var(--el-color-primary);
+}
+.ops-record .ops-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (min-width: 701px) {
+  .ops-filters > .ledger-select {
+    width: clamp(110px, 11%, 148px);
+  }
+}
+@container (min-width:981px) {
+  .ops-table td:last-child .ops-actions {
+    gap: 11px;
+  }
+  .ops-record {
+    gap: 10px;
+  }
+}
+
+.customer-actions {
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
 dl {
   display: grid;
   grid-template-columns: 82px 1fr;

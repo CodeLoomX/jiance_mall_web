@@ -81,7 +81,13 @@ export function getSchedule(id: number): Promise<AjaxResult<BizCourseSchedule>> 
   })
 }
 
-export function listScheduleStudents(id: number): Promise<AjaxResult<ScheduleStudentVO[]>> {
+type Roster = AjaxResult<ScheduleStudentVO[]> &
+  Pick<BizCourseSchedule, 'courseId' | 'scheduleName' | 'enrollStatus' | 'unavailableReason'> & {
+    registered: number
+    unmatched: number
+  }
+
+export function listScheduleStudents(id: number): Promise<Roster> {
   return request({
     url: '/admin/course/schedule/' + id + '/students',
     method: 'get'

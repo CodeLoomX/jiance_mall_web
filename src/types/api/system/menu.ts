@@ -10,6 +10,7 @@ export interface MenuQueryParams {
 
 /** 菜单信息 */
 export interface SysMenu extends BaseEntity {
+  builtIn?: boolean
   /** 菜单编号 */
   menuId?: number;
   /** 父菜单ID */

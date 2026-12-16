@@ -105,28 +105,6 @@ main.ops.fade-transform-leave-to {
   .el-radio {
     margin-right: 20px;
   }
-  .el-upload--picture-card,
-  .el-upload-list--picture-card .el-upload-list__item {
-    width: 94px;
-    height: 94px;
-    margin-bottom: 0;
-    border-radius: 8px;
-  }
-  .el-upload-list--picture-card .el-upload-list__item-thumbnail {
-    object-fit: contain;
-  }
-  .el-upload-list {
-    margin: 0;
-  }
-  .el-upload-list__item {
-    transition: none;
-  }
-  .el-upload-list__item-actions {
-    font-size: 16px;
-  }
-  .el-upload-list__item-actions span + span {
-    margin-left: 9px;
-  }
 }
 main.ops {
   box-sizing: border-box;
@@ -186,10 +164,10 @@ main.ops {
 .ops-filters > .ops-actions {
   gap: 4px;
 }
-@container (min-width: 970px) and (max-width: 1200px) {
+@container (min-width: 981px) and (max-width: 1320px) {
   .ops-filters:has(.schedule-search) {
     display: grid;
-    grid-template-columns: 1.2fr 1.2fr 140px 140px 1fr auto;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) 132px 132px minmax(0, 0.85fr) auto auto;
     gap: 9px;
   }
   .ops-filters:has(.schedule-search) > :is(.el-input, .el-select, .el-date-editor.el-input) {

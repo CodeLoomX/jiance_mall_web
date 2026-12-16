@@ -4,7 +4,7 @@
       <h1>{{ allowed ? '运营看板' : title }}</h1>
       <div v-if="allowed" class="ops-actions">
         <el-button v-if="mayOrders" @click="visit({ section: 'order', todo: '1' })">待处理订单</el-button>
-        <el-button v-if="mayOrders" @click="visit({ section: 'inquiry', status: 'pending' })">待跟进申请</el-button>
+        <el-button v-if="mayOrders" @click="visit({ section: 'inquiry', todo: '1' })">待处理申请</el-button>
         <el-button :loading="loading" aria-label="刷新" icon="Refresh" @click="refresh" />
       </div>
     </header>
@@ -24,12 +24,12 @@
         <div v-for="item in metrics" :key="item.label">
           <span>{{ item.label }}</span>
           <strong>{{ item.number }}</strong>
-          <span>今日 {{ item.today }}</span>
+          <span>{{ item.summary || '今日 ' + item.today }}</span>
         </div>
       </section>
       <div class="row">
-        <ActivityCharts :trend="data.trend" :totals="data.totals" />
-        <section class="ops-sheet" :class="{ whole: !mayOrders }">
+        <ActivityCharts :trend="data.trend" :totals="data.totals" :sales-only="salesOnly" />
+        <section v-if="can('business:scope:course')" class="ops-sheet" :class="{ whole: !mayOrders }">
           <div class="ops-between">
             <h2>即将开班</h2>
             <el-button
@@ -43,7 +43,7 @@
           <div v-if="!data.plans.length" class="ops-empty">暂无即将开班的班期</div>
           <div class="plan" v-for="plan in data.plans" :key="plan.id">
             <div class="ops-between">
-              <strong>{{ plan.name }} · {{ plan.scheduleName }}</strong>
+              <strong>{{ plan.scheduleName }}{{ plan.name ? ' · ' + plan.name : '' }}</strong>
               <span>占用 {{ plan.enrolledCount + plan.mockCount }} / {{ plan.capacity }}</span>
             </div>
             <div class="track"><span :style="{ width: used(plan) + '%' }"></span></div>
@@ -59,14 +59,22 @@
                 >
                 <template v-else>报名 {{ plan.registrations }}</template>
                 <template v-if="plan.enrolledCount > plan.registrations">
-                  · 待补名单 {{ plan.enrolledCount - plan.registrations }}</template
-                >
+                  ·
+                  <el-button
+                    v-if="mayRoster"
+                    link
+                    type="primary"
+                    @click="router.push({ path: '/business/schedule', query: { rosterId: plan.id } })"
+                    >待补名单 {{ plan.enrolledCount - plan.registrations }}</el-button
+                  >
+                  <template v-else>待补名单 {{ plan.enrolledCount - plan.registrations }}</template>
+                </template>
                 <template v-if="plan.mockCount"> · 模拟 {{ plan.mockCount }}</template>
               </span>
             </div>
           </div>
         </section>
-        <section v-if="mayOrders" class="ops-sheet">
+        <section v-if="mayOrders" class="ops-sheet" :class="{ whole: !can('business:scope:course') }">
           <div class="ops-between">
             <h2>最新待办</h2>
             <el-button type="primary" link @click="visit({})">订单与联系</el-button>
@@ -77,11 +85,20 @@
             class="todo"
             v-for="o in data.todos"
             :key="o.section + o.id"
-            @click="visit({ section: o.section, id: String(o.id) })"
+            @click="
+              visit({
+                section: o.section,
+                id: String(o.id),
+                ...(o.status === 'callback' ? { due: '1' } : { todo: '1' })
+              })
+            "
           >
             <div>
               <strong>{{ o.itemName }}</strong
-              ><span>{{ o.payMethod ? states[o.payMethod] : '联系申请' }} · {{ o.updateTime.slice(5, 16) }}</span>
+              ><span
+                >{{ o.payMethod ? states[o.payMethod] : '联系申请' }} ·
+                {{ (o.dueTime || o.updateTime).slice(5, 16) }}</span
+              >
             </div>
             <span class="ops-status wait">{{ states[o.status] }}</span>
           </button>
@@ -98,6 +115,7 @@ import { detail, money, states } from '@/api/business'
 import ActivityCharts from './dashboard/ActivityCharts.vue'
 interface Plan {
   id: number
+  courseId?: number
   name: string
   scheduleName: string
   startDate: string
@@ -113,6 +131,10 @@ interface Overview {
     registrations: number
     inquiries: number
     members: number
+    customers: number
+    todayCustomers: number
+    offlineCustomers: number
+    todayProducts: number
     products: number
     visits: number
     todayIncomeFen: number
@@ -121,19 +143,29 @@ interface Overview {
     todayMembers: number
   }
   plans: Plan[]
-  trend: { date: string; registrations: number; inquiries: number }[]
-  todos: { section: string; id: number; itemName: string; payMethod?: string; updateTime: string; status: string }[]
+  trend: { date: string; products: number; registrations: number; inquiries: number }[]
+  todos: {
+    section: string
+    dueTime?: string
+    id: number
+    itemName: string
+    payMethod?: string
+    updateTime: string
+    status: string
+  }[]
 }
 const title = import.meta.env.VITE_APP_TITLE
 const allowed = can('dashboard:view'),
-  mayOrders = can('business:order:list')
+  mayOrders = can('business:order:list'),
+  mayRoster = can('business:course:schedule:list', 'business:course:schedule:students', 'business:scope:course')
 const router = useRouter()
+const salesOnly = !can('business:scope:course') && can('business:scope:product')
 const shortcuts = [
   ['开班计划', '/business/schedule', 'business:course:schedule:list'],
   ['认证课程', '/business/course', 'business:course:list'],
   ['产品商城', '/business/product', 'business:product:list'],
   ['订单与联系', '/trade/order', 'business:order:list'],
-  ['小程序用户', '/trade/customer', 'business:customer:list'],
+  ['客户管理', '/trade/customer', 'business:customer:list'],
   ['公告管理', '/content/notice', 'business:content:notice:list']
 ].filter((a) => can(a[2]))
 const data = ref<Overview>(),
@@ -143,9 +175,16 @@ const metrics = computed(() => {
   const t = data.value!.totals
   return [
     { label: '累计实收', number: money(t.incomeFen), today: money(t.todayIncomeFen) },
-    { label: '课程报名', number: t.registrations, today: t.todayRegistrations },
+    salesOnly
+      ? { label: '商品成交', number: t.products, today: t.todayProducts }
+      : { label: '课程报名', number: t.registrations, today: t.todayRegistrations },
     { label: '咨询意向', number: t.inquiries, today: t.todayInquiries },
-    { label: '小程序用户', number: t.members, today: t.todayMembers }
+    {
+      label: '客户总数',
+      number: t.customers,
+      today: t.todayCustomers,
+      summary: '微信 ' + t.members + ' · 线下 ' + t.offlineCustomers
+    }
   ]
 })
 const used = (plan: Plan) => Math.min(100, (100 * (plan.mockCount + plan.enrolledCount)) / Math.max(plan.capacity, 1))
