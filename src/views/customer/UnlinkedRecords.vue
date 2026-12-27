@@ -19,9 +19,9 @@
       >
         <div>
           <strong>{{ row.itemName }}</strong>
-          <span>{{ row.orderNo ? money(row.paidFen) : '申请' }} · {{ recordStatus(row) }}</span>
+          <span>{{ row.orderNo ? orderAmount(row) : '申请' }} · {{ recordStatus(row) }}</span>
         </div>
-        <div>{{ row.scheduleName || (row.orderNo ? '商品订单' : states[row.kind!]) }} · {{ row.createTime }}</div>
+        <div>{{ row.scheduleName || (row.orderNo ? states[row.bizType!] + '订单' : states[row.kind!]) }} · {{ row.createTime }}</div>
         <div v-if="row.orderNo">{{ row.orderNo }}</div>
       </button>
       <el-empty
@@ -43,7 +43,7 @@
 </template>
 <script setup lang="ts">
 import { ref, onMounted } from '@vue/runtime-core'
-import { money, recordStatus, states, type RecordRow } from '@/api/business'
+import { orderAmount, recordStatus, states, type RecordRow } from '@/api/business'
 import type { TableDataInfo } from '@/types/api/common'
 import request from '@/utils/request'
 const props = defineProps<{ memberId: number }>()

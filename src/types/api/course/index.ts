@@ -72,6 +72,7 @@ export interface ScheduleStudentVO {
   orderId: number
   memberId?: number
   payMethod: string
+  payStatus?: string
   orderNo: string
   studentName: string
   studentPhone: string

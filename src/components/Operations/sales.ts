@@ -44,7 +44,7 @@ async function impact(kind: Kind, id: number, hide: boolean) {
   const data = await detail<Impact>(kind + '/' + id + '/impact')
   const facts: string[] = []
   if (hide && data.banners) facts.push(data.banners + ' 张轮播图将隐藏')
-  if (data.pending) facts.push(data.pending + ' 笔已付订单仍需办理')
+  if (data.pending) facts.push(data.pending + ' 笔订单仍需办理')
   return facts.length ? ' ' + facts.join('，') + '。' : ''
 }
 

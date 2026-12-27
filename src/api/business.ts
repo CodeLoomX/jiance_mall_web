@@ -1,5 +1,7 @@
 import request from '@/utils/request'
 import type { AjaxResult, PageDomain, TableDataInfo } from '@/types/api/common'
+import { unrecordedLabel } from '@/utils/receipt'
+export { money, orderAmount } from '@/utils/receipt'
 
 export interface Filters extends PageDomain {
   keyword?: string
@@ -84,8 +86,8 @@ export interface RecordRow {
   sourceInquiryId?: number
   itemId?: number
   buyerRemark?: string
-  amountFen: number
-  paidFen: number
+  amountFen?: number | null
+  paidFen?: number | null
   payStatus: string
   payMethod: string
   orderStatus: string
@@ -131,6 +133,13 @@ export interface Member {
   updateTime: string
   lastLoginTime: string
   lastActiveTime: string
+  loginCount?: number
+  accessCount?: number
+  lastAccessTime?: string
+  lastAccessIp?: string
+  lastLoginIp?: string
+  lastLoginIpId?: number | null
+  lastAccessIpId?: number | null
   remark: string
   phoneSource: string
   company: string
@@ -143,6 +152,32 @@ export interface Member {
   inquiryCount: number
   visitCount: number
   orderCount: number
+}
+export interface TrafficRow {
+  id: number
+  visitorNo: string
+  memberId?: number
+  memberName?: string
+  kind: 'member' | 'guest'
+  entryPage: string
+  ip?: string
+  startedAt: string
+  lastSeenAt: string
+}
+export interface TrafficPage extends TableDataInfo<TrafficRow> {
+  summary: { visitors: number; guestVisitors: number; memberVisitors: number; sessions: number }
+}
+export interface TrafficQuery extends PageDomain {
+  from: string
+  to: string
+  kind: TrafficRow['kind'] | 'all'
+}
+export function customerTraffic(params: TrafficQuery): Promise<TrafficPage> {
+  return request({ url: '/admin/customer/traffic', method: 'get', params })
+}
+export async function trafficIp(id: number) {
+  const result = await send<{ ip: string }>('customer/traffic/' + id + '/ip')
+  return result.data?.ip
 }
 export function list<T>(
   area: string,
@@ -168,13 +203,9 @@ export async function uploadImage(file: File): Promise<string> {
 export function send<T = void>(path: string, data?: unknown, method = 'post'): Promise<AjaxResult<T>> {
   return request({ url: '/admin/' + path, method, data, headers: { repeatSubmit: false } })
 }
-export const money = (fen?: number) =>
-  fen == null
-    ? '—'
-    : '¥' +
-      (fen / 100).toLocaleString('zh-CN', { minimumFractionDigits: fen % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 })
 export const states: Record<string, string> = {
-  offline: '线下收款',
+  offline: '线下登记',
+  unrecorded: unrecordedLabel,
   mock: '模拟支付',
   wx_pay: '微信支付',
   voided: '已撤销',
@@ -204,6 +235,7 @@ export const states: Record<string, string> = {
 
 export function recordStatus(row: RecordRow) {
   if (row.kind === 'visit' && row.status === 'pending') return states.visit_pending
+  if (row.payStatus === 'unrecorded') return states[row.orderStatus] || states.unrecorded
   return states[row.orderNo ? row.payStatus : row.status]
 }
 export function customerLabel(row: Member) {

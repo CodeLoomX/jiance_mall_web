@@ -17,14 +17,14 @@
             <span v-else>{{ row.itemName }}</span>
             <small v-if="row.orderNo">{{ row.scheduleName }} {{ row.orderNo }}</small>
             <small v-else-if="row.visitDate">预约 {{ row.receptionTime || row.visitDate }}</small>
-            <small>{{ row.payTime || row.createTime }}</small>
+            <small>{{ row.orderNo && !row.payTime ? '登记于 ' : '' }}{{ row.payTime || row.createTime }}</small>
           </div>
           <div class="right">
             <template v-if="row.orderNo">
-              {{ money(row.paidFen) }}
+              {{ orderAmount(row) }}
               <small
                 >{{ states[row.payMethod] }} ·
-                {{ states[row.payStatus === 'paid' ? row.orderStatus : row.payStatus] }}</small
+                {{ states[canFulfill(row) ? row.orderStatus : row.payStatus] }}</small
               >
             </template>
             <template v-else>{{ recordStatus(row) }}</template>
@@ -53,7 +53,8 @@ import { ref, watch, onBeforeUnmount } from '@vue/runtime-core'
 import { useRouter } from 'vue-router'
 import request from '@/utils/request'
 import { can } from '@/components/Operations/workspace'
-import { recordStatus, states, money, type EventRow, type RecordRow } from '@/api/business'
+import { recordStatus, states, orderAmount, type EventRow, type RecordRow } from '@/api/business'
+import { canFulfill } from '@/utils/receipt'
 import type { TableDataInfo } from '@/types/api/common'
 const props = defineProps<{ memberId: number; kind: string; revision: number }>()
 const router = useRouter()

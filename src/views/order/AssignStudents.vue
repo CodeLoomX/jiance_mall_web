@@ -16,15 +16,18 @@
       <template #append><el-button icon="Search" @click="search">查询</el-button></template>
     </el-input>
     <el-table v-if="plan" v-loading="loading" :data="orders" row-key="id" max-height="45vh"
-      empty-text="暂无符合条件的已付款待排班学员" @selection-change="select">
+      empty-text="暂无符合条件的待排班学员" @selection-change="select">
       <el-table-column type="selection" reserve-selection width="45" />
       <el-table-column label="学员" min-width="133">
         <template #default="{ row }">{{ row.name }}<small>{{ row.phone }}</small></template>
       </el-table-column>
       <el-table-column label="已购课程" prop="itemName" min-width="170" />
       <el-table-column label="时间偏好 / 备注" prop="buyerRemark" min-width="175" />
-      <el-table-column label="收款时间 / 方式" width="166">
-        <template #default="{ row }">{{ row.payTime?.slice(0, 16) }}<small>{{ states[row.payMethod] }}</small></template>
+      <el-table-column label="收款 / 登记时间" width="166">
+        <template #default="{ row }">
+          {{ (row.payTime || row.createTime)?.slice(0, 16) }}
+          <small>{{ row.payStatus === 'unrecorded' ? '登记 · ' + states.unrecorded : states[row.payMethod] }}</small>
+        </template>
       </el-table-column>
     </el-table>
     <el-table v-else v-loading="loading" :data="plans" row-key="id" max-height="45vh"

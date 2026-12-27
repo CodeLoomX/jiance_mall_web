@@ -2,8 +2,8 @@
   <div class="ops-page">
     <Workspace
       title="客户档案"
-      :columns="['客户', '联系电话', '公司或单位 / 标签', '累计消费', '报名 / 咨询', '来源 / 状态']"
-      :widths="['', '13%', '18%', '12%', '11%', '13%']"
+      :columns="['客户', '联系电话', '单位 / 标签', '累计实收', '近 30 天访问', '状态 / 累计登录']"
+      :widths="['', '12%', '14%', '14%', '14%', '15%']"
       action-width="158px"
       v-model:page="page"
       v-model:size="size"
@@ -17,6 +17,9 @@
     >
       <template #actions>
         <el-button v-if="can(prefix + 'add')" type="primary" icon="Plus" @click="editor?.start()">新增客户</el-button>
+        <el-button v-if="maySeeTraffic" icon="DataAnalysis" type="primary" plain @click="trafficOpen = true"
+          >访问统计</el-button
+        >
         <el-button v-if="can(prefix + 'export')" icon="Download" @click="exportCustomers">导出</el-button>
         <el-button icon="Refresh" @click="load">刷新</el-button>
       </template>
@@ -89,14 +92,30 @@
             <span v-if="row.tags.length > 2">+{{ row.tags.length - 2 }}</span>
           </div>
         </td>
-        <td data-label="累计消费">{{ money(row.totalSpentFen) }}</td>
-        <td data-label="报名 / 咨询">{{ row.registrationCount }} / {{ row.inquiryCount }}</td>
-        <td data-label="来源 / 状态">
-          <span v-if="offline(row)">线下建档</span>
-          <span v-else class="ops-status" :class="{ live: row.online }">{{
-            row.status === '0' ? '已拉黑' : row.online ? '微信在线' : '微信离线'
-          }}</span>
-          <small>{{ (offline(row) ? row.createTime : row.lastLoginTime)?.slice(0, 16) }}</small>
+        <td data-label="累计实收">
+          {{ money(row.totalSpentFen) }}
+          <small>报名 {{ row.registrationCount }} · 咨询 {{ row.inquiryCount }}</small>
+        </td>
+        <td data-label="近 30 天访问">
+          <template v-if="!offline(row) && row.accessCount != null">
+            {{ row.accessCount }} 次
+            <small v-if="row.lastAccessTime" title="最近访问">{{ row.lastAccessTime.slice(0, 16) }}</small>
+            <small v-if="row.lastAccessIp" title="最近访问 IP">{{ row.lastAccessIp }}</small>
+          </template>
+          <template v-else>—</template>
+        </td>
+        <td data-label="状态 / 累计登录">
+          <template v-if="offline(row)">
+            线下建档<small>{{ row.createTime?.slice(0, 16) }}</small>
+          </template>
+          <template v-else>
+            <span class="ops-status" :class="{ live: row.online }">{{
+              row.status === '0' ? '已拉黑' : row.online ? '微信在线' : '微信离线'
+            }}</span>
+            <span v-if="row.loginCount != null"> · {{ row.loginCount }} 次</span>
+            <small v-if="row.lastLoginTime" title="最近登录">{{ row.lastLoginTime.slice(0, 16) }}</small>
+            <small v-if="row.lastLoginIp" title="最近登录 IP">{{ row.lastLoginIp }}</small>
+          </template>
         </td>
         <td>
           <div class="ops-actions">
@@ -136,6 +155,7 @@
         </td>
       </tr>
     </Workspace>
+    <TrafficDrawer v-if="maySeeTraffic" v-model="trafficOpen" />
     <CustomerEditor ref="editor" :tags="knownTags" @saved="saved" />
     <CustomerLink ref="link" @saved="merged" />
     <ManualOrder ref="manual" @saved="orderSaved" />
@@ -179,7 +199,7 @@
         </div>
         <div class="stats">
           <div>
-            累计消费<strong>{{ money(current.totalSpentFen) }}</strong>
+            累计实收<strong>{{ money(current.totalSpentFen) }}</strong>
           </div>
           <div>
             报名次数<strong>{{ current.registrationCount }}</strong>
@@ -222,9 +242,27 @@
             <dd>{{ current.remark }}</dd>
           </template>
         </dl>
-        <details v-if="!offline(current)" class="account-info">
-          <summary>账号与登录信息</summary>
+        <details v-if="!offline(current)" class="account-info" @toggle="conceal">
+          <summary>账号与访问记录</summary>
           <dl>
+            <dt>累计登录</dt>
+            <dd>{{ current.loginCount == null ? '—' : current.loginCount + ' 次' }}</dd>
+            <dt>最近登录</dt>
+            <dd>{{ current.lastLoginTime || '—' }}</dd>
+            <dt>登录 IP</dt>
+            <dd>
+              <AccessIp :masked="current.lastLoginIp" :record-id="current.lastLoginIpId" :disclosure="disclosure" @toggle="toggleIp" />
+            </dd>
+            <dt>近 30 天访问</dt>
+            <dd>{{ current.accessCount == null ? '—' : current.accessCount + ' 次' }}</dd>
+            <dt>最近访问</dt>
+            <dd>{{ current.lastAccessTime || '—' }}</dd>
+            <dt>访问 IP</dt>
+            <dd>
+              <AccessIp :masked="current.lastAccessIp" :record-id="current.lastAccessIpId" :disclosure="disclosure" @toggle="toggleIp" />
+            </dd>
+            <dt>最近活跃</dt>
+            <dd>{{ current.lastActiveTime || '—' }}</dd>
             <dt v-if="current.phone">号码来源</dt>
             <dd v-if="current.phone">{{ current.phoneSource === 'wechat' ? '微信授权' : '本人填写' }}</dd>
             <dt>性别</dt>
@@ -235,8 +273,6 @@
             <dd>{{ current.createTime }}</dd>
             <dt>更新时间</dt>
             <dd>{{ current.updateTime }}</dd>
-            <dt>最近登录</dt>
-            <dd>{{ current.lastLoginTime }}</dd>
           </dl>
         </details>
         <el-tabs v-model="tab">
@@ -250,7 +286,7 @@
   </div>
 </template>
 <script setup lang="ts" name="Customer">
-import { ref, watch } from '@vue/runtime-core'
+import { computed, ref, watch } from '@vue/runtime-core'
 import { useRoute } from 'vue-router'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { useClipboard } from '@vueuse/core'
@@ -259,11 +295,17 @@ import CustomerEditor from './CustomerEditor.vue'
 import CustomerLink from './CustomerLink.vue'
 import ManualOrder from '../order/ManualOrder.vue'
 import HistoryRecords from './HistoryRecords.vue'
+import TrafficDrawer from './TrafficDrawer.vue'
+import AccessIp from './AccessIp.vue'
+import { useIpDisclosure } from './traffic'
 import { download } from '@/utils/request'
 import { can, useWorkspace } from '@/components/Operations/workspace'
 import { media } from '@/components/Operations/media'
-import { list, detail, send, money, type Member, type Filters } from '@/api/business'
+import { list, detail, send, money, trafficIp, type Member, type Filters } from '@/api/business'
 const prefix = 'business:customer:'
+const maySeeTraffic = computed(() => can(prefix + 'list', prefix + 'log'))
+const trafficOpen = ref(false)
+const { disclosure, toggleIp, conceal } = useIpDisclosure(trafficIp)
 const { copy } = useClipboard({ legacy: true })
 async function copyId(value: string) {
   try {
@@ -303,6 +345,7 @@ const { query, open, beginEdit, rows, page, size, total, loading, busy, failed, 
   )
 const exportCustomers = () =>
   download('/admin/customer/export', filters(query.value), '客户档案.xlsx', { timeout: 120000 })
+watch([open, current, trafficOpen], conceal, { flush: 'sync' })
 function displayTags(tags: string[]) {
   const chosen = query.value.tag
   if (chosen && tags.includes(chosen)) return [chosen, ...tags.filter((t) => t !== chosen)].slice(0, 2)
@@ -349,6 +392,7 @@ const route = useRoute()
 watch(
   () => route.fullPath,
   () => {
+    trafficOpen.value = false
     if (route.path !== '/trade/customer') return
     beginEdit()
     open.value = false

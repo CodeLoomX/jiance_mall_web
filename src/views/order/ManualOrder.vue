@@ -4,7 +4,7 @@
     :busy="saving"
     :value="form"
     :title="source ? '登记成交' : selected.originalOnly ? '补全原有名单' : '线下补录'"
-    save-label="确认收款登记"
+    save-label="确认登记"
     @save="save"
   >
     <div v-if="source" class="ops-box">
@@ -45,7 +45,7 @@
       {{ course ? '暂无可登记的课程或原班期' : '暂无可登记的商品' }}
     </div>
     <div v-if="course && form.item && !form.item.scheduleId" class="ops-box">
-      登记收款后进入待排班名单，教务可根据学员时间安排班级。
+      登记后进入待排班名单，教务可根据学员时间安排班级。
     </div>
     <el-form-item v-if="form.item?.scheduleId" label="名额">
       <el-radio-group v-model="form.counted">
@@ -68,24 +68,12 @@
         /></el-form-item>
       </div>
     </template>
-    <div class="ops-grid">
-      <el-form-item required label="实收金额（元）">
-        <el-input v-model.trim="form.amount" inputmode="decimal" maxlength="11" placeholder="填写实际收款金额">
-          <template #prefix>¥</template>
-        </el-input>
-        <span v-if="price" class="ops-muted">标价 {{ price }}</span>
-      </el-form-item>
-      <el-form-item label="收款时间" :required="form.historical">
-        <el-date-picker
-          type="datetime"
-          :editable="false"
-          v-model="form.receivedAt"
-          value-format="YYYY-MM-DD HH:mm:ss"
-          :placeholder="form.historical ? '选择原收款时间' : '默认当前时间'"
-          :disabled-date="futureDay"
-        />
-      </el-form-item>
-    </div>
+    <ReceiptFields
+      v-model:amount="form.amount"
+      v-model:received-at="form.receivedAt"
+      :historical="form.historical"
+      :price="price"
+    />
     <el-form-item v-if="form.historical" label="办理状态">
       <el-radio-group v-model="form.completed">
         <el-radio :value="false">{{ course ? '待确认排班' : '待交付' }}</el-radio>
@@ -106,6 +94,8 @@ import EditorPanel from '@/components/Operations/EditorPanel.vue'
 import { can, invalid, nowBJ } from '@/components/Operations/workspace'
 import CustomerPicker from '../customer/CustomerPicker.vue'
 import { money, send, type Member, type RecordRow } from '@/api/business'
+import { parseReceipt } from '@/utils/receipt'
+import ReceiptFields from './ReceiptFields.vue'
 
 interface Choice {
   key: number
@@ -155,10 +145,6 @@ const price = computed(() => {
   const o = form.value.item
   return o?.priceFen ? money(o.priceFen) : o?.priceLabel
 })
-function futureDay(day: Date) {
-  const [y, m, d] = nowBJ().slice(0, 10).split('-').map(Number)
-  return day > new Date(y, m - 1, d)
-}
 let itemSeq = 0,
   requestKey = ''
 async function lookup(keyword = '') {
@@ -201,8 +187,8 @@ async function lookup(keyword = '') {
   }
 }
 function setItem() {
-  const item = form.value.item
-  if (course.value && !item?.scheduleId) form.value.amount = item?.priceFen ? (item.priceFen / 100).toFixed(2) : ''
+  form.value.amount = ''
+  form.value.receivedAt = ''
   form.value.counted =
     !!form.value.item?.unmatched &&
     (selected.value.originalOnly || !form.value.item?.available || form.value.historical)
@@ -213,6 +199,7 @@ function changeType() {
   form.value.counted = false
   form.value.completed = false
   form.value.amount = ''
+  form.value.receivedAt = ''
   items.value = []
   lookup()
 }
@@ -259,15 +246,12 @@ async function save() {
   const f = form.value,
     o = f.item
   if (!o) return invalid(course.value ? '请选择课程' : '请选择商品')
-  if (f.historical && !f.receivedAt) return invalid('请选择原收款时间')
   if (selected.value.originalOnly && !f.counted) return invalid('原有名额已补全，请刷新名单')
   if (o.scheduleId && (f.counted ? !o.unmatched : !o.available)) return invalid('请选择可用名额')
   if (!source.value && !f.name) return invalid('请填写真实姓名')
   if (!source.value && !f.member?.phone && !/^1[3-9]\d{9}$/.test(f.phone)) return invalid('请填写正确的 11 位手机号')
-  const amountFen = Math.round(Number(f.amount) * 100)
-  if (!/^\d{1,8}(\.\d{1,2})?$/.test(f.amount) || !(amountFen > 0 && amountFen <= 2147483647))
-    return invalid('请填写有效的实收金额，最多两位小数')
-  if (f.receivedAt && f.receivedAt > nowBJ()) return invalid('收款时间不能晚于现在')
+  const receipt = parseReceipt(f, f.historical, nowBJ())
+  if ('error' in receipt) return invalid(receipt.error)
   saving.value = true
   try {
     const res = await send<{ id: number }>('order/manual', {
@@ -285,12 +269,11 @@ async function save() {
       profileVersion: f.member?.profileVersion,
       name: f.member?.realName ? undefined : f.name,
       phone: f.member?.phone ? undefined : f.phone,
-      amountFen,
-      receivedAt: f.receivedAt || undefined,
+      ...receipt,
       remark: f.remark
     })
     open.value = false
-    ElMessage.success('已登记线下收款')
+    ElMessage.success(receipt.amountFen ? '已登记线下收款' : '已登记线下订单，金额可稍后补录')
     emit('saved', res.data!.id)
   } finally {
     saving.value = false

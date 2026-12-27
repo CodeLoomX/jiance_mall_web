@@ -8,7 +8,7 @@
         orders ? '金额' : '类型',
         '状态',
         '跟进人',
-        orders ? '收款时间' : '申请时间'
+        orders ? '收款 / 登记时间' : '申请时间'
       ]"
       :widths="['', '14%', '12%', '13%', '12%', '15%']"
       action-width="148px"
@@ -68,7 +68,7 @@
         >
           <el-option v-for="item in itemOptions" :key="item.key" :value="item.key" :label="item.label" />
         </el-select>
-        <el-select v-if="orders" v-model="query.method" clearable placeholder="收款方式" @change="search">
+        <el-select v-if="orders" v-model="query.method" clearable placeholder="订单渠道" @change="search">
           <el-option v-for="key in ['offline', 'mock']" :key="key" :label="states[key]" :value="key" />
         </el-select>
         <el-button class="more-filters" text @click="more = !more">{{
@@ -84,7 +84,7 @@
           @change="search"
         >
           <el-option
-            v-for="key in ['paid', 'refunding', 'refunded', 'voided']"
+            v-for="key in ['unrecorded', 'paid', 'refunding', 'refunded', 'voided']"
             :key="key"
             :label="states[key]"
             :value="key"
@@ -160,7 +160,7 @@
         </td>
         <td data-label="联系电话">{{ item.phone }}</td>
         <td :data-label="orders ? '金额' : '类型'">
-          {{ orders ? money(item.amountFen) : states[item.kind!]
+          {{ orders ? orderAmount(item) : states[item.kind!]
           }}<small v-if="orders">{{ item.historical ? '历史补录' : states[item.payMethod] }}</small>
         </td>
         <td data-label="状态">
@@ -174,12 +174,15 @@
           <span v-if="item.contactTask" class="ops-status wait">{{ item.contactTask === 'callback' ? '回访到期' : '待联系' }}</span>
           {{ item.actor || (item.contactTask ? '' : '—') }}<small v-if="item.nextTime">{{ item.nextTime.slice(5, 16) }}</small>
         </td>
-        <td data-label="时间">{{ (item.payTime || item.createTime).slice(0, 16) }}</td>
+        <td data-label="时间">
+          {{ (item.payTime || item.createTime).slice(0, 16) }}
+          <small v-if="orders && !item.payTime">登记时间</small>
+        </td>
         <td>
           <el-button v-if="can(prefix + 'query')" link type="primary" @click="show(item.id)">{{
             item.contactTask && can(prefix + 'follow') ? '跟进' : '查看'
           }}</el-button>
-          <el-button v-if="mayAssign && item.payStatus === 'paid' && item.orderStatus === 'pending_schedule'"
+          <el-button v-if="mayAssign && canFulfill(item) && item.orderStatus === 'pending_schedule'"
             link type="primary" @click="assignment?.start({ order: item })">排班</el-button>
         </td>
       </tr>
@@ -204,10 +207,23 @@
           <template v-if="orders">
             <dt>订单编号</dt>
             <dd>{{ current.orderNo }}</dd>
-            <dt>支付方式</dt>
-            <dd>{{ states[current.payMethod] }} · {{ money(current.paidFen) }}</dd>
-            <dt>收款时间</dt>
-            <dd>{{ current.payTime }}</dd>
+            <dt>订单渠道</dt>
+            <dd>{{ states[current.payMethod] }}</dd>
+            <dt>订单金额</dt>
+            <dd>
+              {{ orderAmount(current) }}
+              <RecordAmount
+                v-if="actions.addAmount && canCorrect && can(prefix + 'manual', 'business:scope:' + current.bizType)"
+                :key="current.id"
+                :row="current"
+                :disabled="busy"
+                @saved="refreshDetail"
+              />
+            </dd>
+            <template v-if="current.payTime">
+              <dt>收款时间</dt>
+              <dd>{{ current.payTime }}</dd>
+            </template>
             <dt v-if="current.refundTime">退款时间</dt>
             <dd v-if="current.refundTime">{{ current.refundTime }}</dd>
             <template v-if="current.payMethod === 'offline'">
@@ -330,20 +346,13 @@
         <Reception v-if="current.kind === 'visit'" :row="current" @saved="refreshDetail" />
         <div class="ops-actions" v-if="orders">
           <el-button
-            v-if="
-              current.payMethod === 'offline' &&
-              can(prefix + 'void') &&
-              canCorrect &&
-              (canFollow || (current.historical && current.payStatus === 'paid' && current.orderStatus === 'completed'))
-            "
+            v-if="actions.voidOrder && can(prefix + 'void') && canCorrect"
             :disabled="busy"
             @click="closeOffline(false)"
             >撤销补录</el-button
           >
           <el-button
-            v-if="
-              current.payMethod === 'offline' && can(prefix + 'refund', prefix + 'manual') && canCorrect && canFollow
-            "
+            v-if="actions.refund && can(prefix + 'refund', prefix + 'manual') && canCorrect"
             :disabled="busy"
             @click="closeOffline(true)"
             >登记线下退款</el-button
@@ -352,7 +361,7 @@
             <el-button type="primary" @click="processOrder('approve', '同意模拟退款')">同意退款</el-button>
             <el-button @click="processOrder('reject', '驳回退款')">驳回退款</el-button>
           </template>
-          <template v-if="can(prefix + 'handle') && current.payStatus === 'paid'">
+          <template v-if="can(prefix + 'handle') && canFulfill(current)">
             <el-button v-if="mayAssign && current.orderStatus === 'pending_schedule'" type="primary"
               @click="assignment?.start({ order: current })">分配班级</el-button>
             <el-button v-if="mayAssign && current.orderStatus === 'scheduled' && current.current?.future &&
@@ -430,7 +439,9 @@ import { useTradeItems } from './useTradeItems'
 import CustomerLink from '../customer/CustomerLink.vue'
 import Reception from './Reception.vue'
 import ManualOrder from './ManualOrder.vue'
+import RecordAmount from './RecordAmount.vue'
 import AssignStudents from './AssignStudents.vue'
+import { canFulfill, offlineActions } from '@/utils/receipt'
 import { computed, watch, onActivated, onDeactivated, onMounted, onUnmounted, ref } from '@vue/runtime-core'
 import { ElMessageBox } from 'element-plus'
 import Workspace from '@/components/Operations/Workspace.vue'
@@ -440,6 +451,7 @@ import {
   list,
   send,
   money,
+  orderAmount,
   states,
   recordStatus,
   type RecordRow,
@@ -456,7 +468,7 @@ const link = ref<InstanceType<typeof CustomerLink>>()
 const assignment = ref<InstanceType<typeof AssignStudents>>()
 const mayAssign = can(prefix + 'handle', 'business:scope:course', 'business:course:schedule:list')
 async function unassign(row: RecordRow) {
-  if (!(await confirmAction('将' + row.name + '移回待排班名单并释放名额，保留已付款订单？', '取消排班'))) return
+  if (!(await confirmAction('将' + row.name + '移回待排班名单并释放名额，保留原订单？', '取消排班'))) return
   await run(async () => {
     await send('order/unassign', { scheduleId: row.scheduleId, version: row.current?.version, orderIds: [row.id] })
     if (open.value) await show(row.id)
@@ -467,9 +479,10 @@ const orders = computed(() => section.value === 'order')
 const dates = ref<string[]>([])
 const more = ref(false)
 const current = ref<RecordRow>()
+const actions = computed(() => offlineActions(current.value))
 const canFollow = computed(() =>
   orders.value
-    ? current.value?.payStatus === 'paid' && current.value?.orderStatus !== 'completed'
+    ? current.value && canFulfill(current.value) && current.value.orderStatus !== 'completed'
     : current.value?.kind !== 'visit' && current.value?.status !== 'closed'
 )
 const courseNotStarted = computed(() => {
@@ -586,10 +599,11 @@ async function show(id: number) {
 }
 async function closeOffline(refund: boolean) {
   const row = current.value!
+  if (refund ? !actions.value.refund : !actions.value.voidOrder) return
   const result = await ElMessageBox.prompt(
     refund
       ? '请确认已在线下退回 ' + money(row.paidFen) + '，填写退款原因。登记仅更新记录。'
-      : '撤销后将扣除本单实收统计' +
+      : (row.payStatus === 'unrecorded' ? '确认撤销这笔订单' : '撤销后将扣除本单实收统计') +
           (row.scheduleName && !row.snapshot?.counted ? '并释放名额' : '') +
           '。请填写原因。',
     refund ? '登记线下退款' : '撤销补录',

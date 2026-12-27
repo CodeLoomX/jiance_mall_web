@@ -154,7 +154,7 @@
           <tr>
             <th>学员 / 课程</th>
             <th>联系电话</th>
-            <th>订单号 / 收款时间</th>
+            <th>订单号 / 收款信息</th>
             <th>渠道</th>
             <th>状态</th>
           </tr>
@@ -172,7 +172,8 @@
                 row.orderNo
               }}</el-button>
               <span v-else>{{ row.orderNo }}</span>
-              <small v-if="row.payTime">{{ row.payTime.slice(0, 16) }}</small>
+              <small v-if="row.payStatus === 'unrecorded'">{{ methods.unrecorded }}</small>
+              <small v-else-if="row.payTime">{{ row.payTime.slice(0, 16) }}</small>
             </td>
             <td>{{ methods[row.payMethod] }}</td>
             <td>{{ labels[row.orderStatus] }}</td>
