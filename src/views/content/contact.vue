@@ -18,6 +18,9 @@
       <template #actions>
         <el-button v-if="editable" type="primary" icon="Plus" @click="edit()">新增联系方式</el-button>
       </template>
+      <template #before-table>
+        <CustomerServiceSetting :editable="editable" />
+      </template>
       <template #filters>
         <el-input v-model.trim="query.keyword" clearable placeholder="搜索名称、电话或微信号" @clear="search" />
       </template>
@@ -80,6 +83,7 @@ import { list, send, type Contact, type Filters } from '@/api/business'
 import Workspace from '@/components/Operations/Workspace.vue'
 import EditorPanel from '@/components/Operations/EditorPanel.vue'
 import Photo from '@/components/Operations/Photo.vue'
+import CustomerServiceSetting from './CustomerServiceSetting.vue'
 import { media } from '@/components/Operations/media'
 import { can, invalid, useWorkspace } from '@/components/Operations/workspace'
 const editable = can('business:contact:edit')

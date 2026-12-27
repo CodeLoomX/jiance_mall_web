@@ -1,6 +1,6 @@
 <template>
   <main class="ops">
-    <header class="ops-header"><h1>图库</h1></header>
+    <header class="ops-header"><h1>图片素材</h1></header>
     <section class="ops-sheet ops-group"><GalleryBrowser manage /></section>
   </main>
 </template>

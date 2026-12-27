@@ -36,16 +36,12 @@
               ><el-input v-model="data.supportLevel" maxlength="200" clearable
             /></el-form-item>
           </div>
-          <el-form-item v-if="company" label="公司简介"
-            ><el-input type="textarea" :autosize="{ minRows: 5, maxRows: 14 }" v-model="data.summary" maxlength="10000"
-          /></el-form-item>
-          <el-form-item v-else label="学院简介"
-            ><el-input
-              type="textarea"
-              :autosize="{ minRows: 5, maxRows: 14 }"
-              v-model="data.overview"
-              maxlength="10000"
-          /></el-form-item>
+          <el-form-item v-if="company" label="公司简介">
+            <MarkdownEditor v-model="data.summary" :rows="5" :maxlength="10000" />
+          </el-form-item>
+          <el-form-item v-else label="学院简介">
+            <MarkdownEditor v-model="data.overview" :rows="5" :maxlength="10000" />
+          </el-form-item>
           <el-form-item v-if="company" label="业务标签">
             <el-input-tag
               v-model="data.tags"
@@ -56,20 +52,16 @@
               add-on-blur
             />
           </el-form-item>
-          <template v-else>
-            <el-form-item label="培训方向"
-              ><el-input-tag
-                v-model="data.directions"
-                :max="30"
-                maxlength="80"
-                placeholder="输入后按回车添加"
-                draggable
-                add-on-blur
-            /></el-form-item>
-            <el-form-item label="规划课程数"
-              ><el-input-number v-model="data.plannedCourseCount" :min="0" :precision="0" controls-position="right"
-            /></el-form-item>
-          </template>
+          <el-form-item v-else label="培训方向">
+            <el-input-tag
+              v-model="data.directions"
+              :max="30"
+              maxlength="80"
+              placeholder="输入后按回车添加"
+              draggable
+              add-on-blur
+            />
+          </el-form-item>
         </section>
         <section class="ops-group">
           <h2>图片</h2>
@@ -84,7 +76,18 @@
         <section class="ops-group">
           <h2>联系方式</h2>
           <ContactSelect v-model="data.contactId" company />
-          <el-form-item label="联系地址"><el-input v-model="data.address" maxlength="300" clearable /></el-form-item>
+          <el-form-item label="联系地址">
+            <el-input v-model="data.address" maxlength="300" clearable @input="data.mapPoint = ''" />
+          </el-form-item>
+          <el-form-item label="地图位置">
+            <OfficeLocation
+              v-model="data.mapPoint"
+              :company="title.trim()"
+              :address="data.address?.trim() || ''"
+              :previous="previousOffice"
+              @address="data.address = $event"
+            />
+          </el-form-item>
         </section>
         <section class="ops-group">
           <div class="ops-between">
@@ -142,13 +145,7 @@
               <el-button link icon="Top" :disabled="!i" aria-label="上移" @click="up(i)" />
               <el-button link icon="Delete" aria-label="移除该项" @click="advantages.splice(i, 1)" />
             </div>
-            <el-input
-              v-model="item.description"
-              type="textarea"
-              :autosize="{ minRows: 2, maxRows: 6 }"
-              maxlength="500"
-              placeholder="优势说明"
-            />
+            <MarkdownEditor v-model="item.description" :rows="2" :maxlength="500" placeholder="优势说明" />
           </div>
         </section>
       </div>
@@ -158,8 +155,10 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onDeactivated, onActivated } from '@vue/runtime-core'
 import { ElMessage } from 'element-plus'
+import MarkdownEditor from '@/components/Operations/MarkdownEditor.vue'
 import ContactSelect from '@/components/Operations/ContactSelect.vue'
 import Photo from '@/components/Operations/Photo.vue'
+import OfficeLocation from './OfficeLocation.vue'
 import { getIntroConfig, saveIntroConfig } from '@/api/content'
 import type { Advantage, CompanyProfileContent, CraftsmanAcademyContent, ServiceSlot } from '@/types/api/content'
 import { can, invalid, protectChanges, confirmAction } from '@/components/Operations/workspace'
@@ -172,6 +171,7 @@ const days = ['周一', '周二', '周三', '周四', '周五', '周六', '周�
 const periods = ref<Period[]>([]),
   advantages = ref<Advantage[]>([])
 const data = ref<Profile>({}),
+  previousOffice = ref({ company: '', address: '', point: '' }),
   legacy = ref(false),
   title = ref('')
 const loading = ref(false),
@@ -197,6 +197,11 @@ async function load() {
     const res = (await getIntroConfig<Profile>(props.kind)).data!
     data.value = res.content || {}
     title.value = res.title
+    previousOffice.value = {
+      company: title.value.trim(),
+      address: data.value.address?.trim() || '',
+      point: data.value.mapPoint || ''
+    }
     legacy.value = !data.value.serviceHours && !!data.value.workHours
     const grouped: Period[] = []
     for (const { day, start, end } of data.value.serviceHours || []) {
@@ -266,7 +271,6 @@ async function save() {
   } else {
     if (advantages.value.some((a) => !a.description?.trim())) return invalid('请填写优势说明或移除空白项')
     content.advantages = advantages.value
-    content.plannedCourseCount ??= 0
   }
   saving.value = true
   try {

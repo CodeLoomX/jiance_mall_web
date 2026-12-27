@@ -1,7 +1,7 @@
 <template>
   <div class="ops-page">
     <Workspace
-      title="产品商城管理"
+      title="产品商城"
       :columns="['商品名称', '价格', '购买方式', '上架状态', '更新时间']"
       :widths="['', '15%', '14%', '12%', '16%']"
       action-width="236px"
@@ -26,8 +26,8 @@
         <el-select v-model="query.status" placeholder="上架状态" clearable @change="search">
           <el-option label="已上架" value="1" /><el-option label="已下架" value="0" />
         </el-select>
-        <el-select v-model="query.pay" placeholder="购买方式" clearable @change="search">
-          <el-option label="在线支付" value="1" /><el-option label="联系顾问" value="0" />
+        <el-select v-model="query.pay" placeholder="支付设置" clearable @change="search">
+          <el-option label="已开启" value="1" /><el-option label="已关闭" value="0" />
         </el-select>
         <el-select v-model="query.recommended" placeholder="首页推荐" clearable @change="search">
           <el-option label="已推荐" value="1" /><el-option label="未推荐" value="0" />
@@ -44,9 +44,9 @@
           </div>
         </td>
         <td data-label="价格">
-          {{ row.onlinePayEnabled ? money(row.priceFen) + ' / ' + row.unit : row.priceLabel || '按需报价' }}
+          {{ row.onlinePayEnabled && mockPayment ? money(row.priceFen) + ' / ' + row.unit : row.priceLabel || '按需报价' }}
         </td>
-        <td data-label="购买方式">{{ row.onlinePayEnabled ? '在线支付' : '联系顾问' }}</td>
+        <td data-label="购买方式">{{ purchaseMode(row.onlinePayEnabled) }}</td>
         <td data-label="上架状态">
           <span class="ops-status" :class="{ live: row.status === '1' }">{{
             row.status === '1' ? '已上架' : '已下架'
@@ -83,12 +83,12 @@
         </el-form-item>
         <el-form-item label="商品标签"><el-input-tag v-model="tags" :limit="12" placeholder="回车添加" /></el-form-item>
       </div>
-      <el-form-item label="商品简介"
-        ><el-input v-model="form.intro" type="textarea" :rows="2" maxlength="800"
-      /></el-form-item>
-      <el-form-item label="详细内容"
-        ><el-input v-model="form.content" type="textarea" :autosize="{ minRows: 3, maxRows: 8 }" maxlength="10000"
-      /></el-form-item>
+      <el-form-item label="商品简介">
+        <MarkdownEditor v-model="form.intro" :rows="2" :maxlength="800" />
+      </el-form-item>
+      <el-form-item label="详细内容">
+        <MarkdownEditor v-model="form.content" :rows="3" :maxlength="10000" />
+      </el-form-item>
       <div class="section">
         <h3>商品配置</h3>
         <el-button v-if="!locked" link type="primary" icon="Plus" @click="form.specs.push({ name: '', value: '' })"
@@ -105,12 +105,13 @@
         <span v-if="locked">下架后可修改价格和配置</span>
       </div>
       <div class="ops-grid">
-        <el-form-item label="展示价格"
+        <el-form-item label="咨询报价"
           ><el-input v-model.trim="form.priceLabel" placeholder="按需报价" :disabled="locked" maxlength="60"
         /></el-form-item>
-        <el-form-item label="在线支付"
-          ><el-switch v-model="form.onlinePayEnabled" active-text="立即支付" inactive-text="联系顾问"
-        /></el-form-item>
+        <el-form-item label="支付开关">
+          <el-switch v-model="form.onlinePayEnabled" class="mr10" />
+          <span>{{ purchaseMode(form.onlinePayEnabled) }}</span>
+        </el-form-item>
       </div>
       <template v-if="form.onlinePayEnabled">
         <div class="ops-grid">
@@ -155,14 +156,16 @@
 import { computed, ref } from '@vue/runtime-core'
 import ManualOrder from '../order/ManualOrder.vue'
 import Workspace from '@/components/Operations/Workspace.vue'
+import MarkdownEditor from '@/components/Operations/MarkdownEditor.vue'
 import EditorPanel from '@/components/Operations/EditorPanel.vue'
 import ContactSelect from '@/components/Operations/ContactSelect.vue'
 import SaleActions from '@/components/Operations/SaleActions.vue'
 import Photo from '@/components/Operations/Photo.vue'
 import { media } from '@/components/Operations/media'
-import { paymentChange, toggleSale } from '@/components/Operations/sales'
+import { paymentChange, toggleSale, usePaymentMode } from '@/components/Operations/sales'
 import { can, invalid, useWorkspace } from '@/components/Operations/workspace'
 import { list, detail, send, money, type Product, type Filters } from '@/api/business'
+const { mockPayment, purchaseMode } = usePaymentMode()
 const manual = ref<InstanceType<typeof ManualOrder>>()
 const prefix = 'business:product:'
 let wasOnline = false
@@ -226,7 +229,7 @@ function save() {
 }
 async function publish(row: Product) {
   const off = row.status === '1'
-  if (!(await toggleSale('product', row))) return
+  if (!(await toggleSale('product', row, mockPayment.value))) return
   return run(
     () => send('product/' + row.id + '/status', { status: off ? '0' : '1', version: row.version }, 'put'),
     off ? '已下架' : '已上架'

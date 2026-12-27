@@ -1,7 +1,7 @@
 <template>
   <div class="ops-page">
     <Workspace
-      title="认证课程管理"
+      title="认证课程"
       :columns="['课程名称', '授课安排', '学费', '上架状态']"
       :widths="['', '23%', '16%', '15%']"
       action-width="236px"
@@ -30,8 +30,8 @@
         <el-select v-model="query.status" clearable placeholder="全部状态" @change="search">
           <el-option value="1" label="已上架" /><el-option value="0" label="已下架" />
         </el-select>
-        <el-select v-model="query.onlinePayEnabled" clearable placeholder="购买方式" @change="search">
-          <el-option :value="true" label="在线支付" /><el-option :value="false" label="联系顾问" />
+        <el-select v-model="query.onlinePayEnabled" clearable placeholder="支付设置" @change="search">
+          <el-option :value="true" label="已开启" /><el-option :value="false" label="已关闭" />
         </el-select>
         <el-select v-model="query.isHomeRecommend" clearable placeholder="首页推荐" @change="search">
           <el-option :value="1" label="已推荐" /><el-option :value="0" label="未推荐" />
@@ -60,7 +60,7 @@
           }}<small>{{ [row.teachingMode, row.classType].filter(Boolean).join(' · ') }}</small>
         </td>
         <td data-label="学费">
-          {{ currency.format(row.priceFen / 100) }}<small>{{ row.onlinePayEnabled ? '在线支付' : '联系顾问' }}</small>
+          {{ currency.format(row.priceFen / 100) }}<small>{{ purchaseMode(row.onlinePayEnabled) }}</small>
         </td>
         <td data-label="上架状态">
           <span class="ops-status" :class="{ live: row.status === '1' }">{{
@@ -145,9 +145,9 @@
         ></el-form-item>
       </div>
       <ContactSelect v-model="form.contactId" />
-      <el-form-item label="课程简介" :required="form.status === '1'"
-        ><el-input type="textarea" v-model="form.intro" :autosize="{ minRows: 3, maxRows: 9 }"
-      /></el-form-item>
+      <el-form-item label="课程简介" :required="form.status === '1'">
+        <MarkdownEditor v-model="form.intro" :rows="3" />
+      </el-form-item>
       <el-form-item label="适合人群"><el-input v-model="form.audience" maxlength="200" /></el-form-item>
       <el-form-item label="补充说明"
         ><el-input v-model="form.deliveryDesc" maxlength="100" placeholder="选填"
@@ -155,8 +155,9 @@
       <div class="ops-grid">
         <el-form-item label="课程封面"><Photo v-model="form.coverUrl" /></el-form-item>
         <div>
-          <el-form-item label="在线支付">
-            <el-switch v-model="form.onlinePayEnabled" active-text="立即支付" inactive-text="联系顾问" />
+          <el-form-item label="支付开关">
+            <el-switch v-model="form.onlinePayEnabled" class="mr10" />
+            <span>{{ purchaseMode(form.onlinePayEnabled) }}</span>
           </el-form-item>
           <el-form-item v-if="!form.id" label="上架状态"
             ><el-radio-group v-model="form.status"
@@ -173,7 +174,7 @@
   </div>
 </template>
 <script setup lang="ts" name="Course">
-import { paymentChange, toggleSale } from '@/components/Operations/sales'
+import { paymentChange, toggleSale, usePaymentMode } from '@/components/Operations/sales'
 import { ref, computed, watch } from '@vue/runtime-core'
 import {
   listCourses,
@@ -189,6 +190,7 @@ import {
 import type { BizCourse, CourseCategory, CourseQueryParams } from '@/types/api/course'
 import ManualOrder from '../order/ManualOrder.vue'
 import Workspace from '@/components/Operations/Workspace.vue'
+import MarkdownEditor from '@/components/Operations/MarkdownEditor.vue'
 import EditorPanel from '@/components/Operations/EditorPanel.vue'
 import type { Direction } from '@/components/Operations/workspace'
 import RowOrder from '@/components/Operations/RowOrder.vue'
@@ -197,6 +199,7 @@ import SaleActions from '@/components/Operations/SaleActions.vue'
 import Photo from '@/components/Operations/Photo.vue'
 import { media } from '@/components/Operations/media'
 import { can, invalid, useWorkspace } from '@/components/Operations/workspace'
+const { mockPayment, purchaseMode } = usePaymentMode()
 const manual = ref<InstanceType<typeof ManualOrder>>()
 const permission = 'business:course:'
 const router = useRouter(),
@@ -316,7 +319,7 @@ function submit() {
 }
 async function toggle(row: BizCourse) {
   const off = row.status === '1'
-  if (!(await toggleSale('course', row))) return
+  if (!(await toggleSale('course', row, mockPayment.value))) return
   return run(() => changeCourseStatus(row.id!, off ? '0' : '1', row.version), off ? '已下架' : '已上架')
 }
 function drop(row: BizCourse) {

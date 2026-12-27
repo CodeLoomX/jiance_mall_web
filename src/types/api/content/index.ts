@@ -32,6 +32,7 @@ export interface CompanyProfileContent {
   wechat?: string
   qrcodeUrl?: string
   address?: string
+  mapPoint?: string
   logoUrl?: string
   serviceHours?: ServiceSlot[]
   images?: string[]
@@ -44,8 +45,6 @@ export interface CompanyProfileContent {
 export interface CraftsmanAcademyContent {
   awardTitle?: string
   supportLevel?: string
-  plannedCourseCount?: number
-  storageQuotaGb?: number
   coverUrl?: string
   images?: string[]
   advantages?: Advantage[]

@@ -20,6 +20,7 @@ export interface Filters extends PageDomain {
   method?: string
   scheduleId?: string
   todo?: string
+  contact?: string
   source?: string
   unassigned?: string
   unlinked?: string
@@ -88,6 +89,7 @@ export interface RecordRow {
   payStatus: string
   payMethod: string
   orderStatus: string
+  contactTask?: 'first_contact' | 'callback'
   courseId?: number
   scheduleId?: number
   assignedAt?: string
@@ -191,6 +193,7 @@ export const states: Record<string, string> = {
   arrived: '已到访',
   cancelled: '已取消',
   contacted: '已联系',
+  first_contact: '待联系',
   callback: '待回访',
   order: '交易订单',
   inquiry: '联系申请',

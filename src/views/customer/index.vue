@@ -1,7 +1,7 @@
 <template>
   <div class="ops-page">
     <Workspace
-      title="客户管理"
+      title="客户档案"
       :columns="['客户', '联系电话', '公司或单位 / 标签', '累计消费', '报名 / 咨询', '来源 / 状态']"
       :widths="['', '13%', '18%', '12%', '11%', '13%']"
       action-width="158px"

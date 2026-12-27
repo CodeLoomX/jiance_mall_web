@@ -1,7 +1,7 @@
 <template>
   <div class="ops-page">
     <Workspace
-      title="订单与联系"
+      title="订单跟进"
       :columns="[
         '项目 / 客户',
         '联系电话',
@@ -116,6 +116,9 @@
           placeholder="跟进人"
           @clear="search"
         />
+        <el-checkbox v-if="orders" v-model="query.contact" true-value="1" false-value="" @change="search"
+          >待联系</el-checkbox
+        >
         <el-checkbox
           class="optional"
           :class="{ collapsed: !more }"
@@ -168,11 +171,14 @@
           <small v-if="item.payStatus === 'paid'">{{ states[item.orderStatus] }}</small>
         </td>
         <td data-label="跟进人">
-          {{ item.actor || '—' }}<small v-if="item.nextTime">{{ item.nextTime.slice(5, 16) }}</small>
+          <span v-if="item.contactTask" class="ops-status wait">{{ item.contactTask === 'callback' ? '回访到期' : '待联系' }}</span>
+          {{ item.actor || (item.contactTask ? '' : '—') }}<small v-if="item.nextTime">{{ item.nextTime.slice(5, 16) }}</small>
         </td>
         <td data-label="时间">{{ (item.payTime || item.createTime).slice(0, 16) }}</td>
         <td>
-          <el-button v-if="can(prefix + 'query')" link type="primary" @click="show(item.id)">查看</el-button>
+          <el-button v-if="can(prefix + 'query')" link type="primary" @click="show(item.id)">{{
+            item.contactTask && can(prefix + 'follow') ? '跟进' : '查看'
+          }}</el-button>
           <el-button v-if="mayAssign && item.payStatus === 'paid' && item.orderStatus === 'pending_schedule'"
             link type="primary" @click="assignment?.start({ order: item })">排班</el-button>
         </td>
@@ -418,6 +424,7 @@
 </template>
 <script setup lang="ts" name="Order">
 import { useRoute, useRouter } from 'vue-router'
+import { useEventBus } from '@vueuse/core'
 import { download } from '@/utils/request'
 import { useTradeItems } from './useTradeItems'
 import CustomerLink from '../customer/CustomerLink.vue'
@@ -440,6 +447,7 @@ import {
   type Member
 } from '@/api/business'
 const prefix = 'business:order:'
+const reminders = useEventBus<'refresh' | 'open'>('order:contacts')
 const route = useRoute()
 const router = useRouter()
 const path = route.path
@@ -596,6 +604,7 @@ async function closeOffline(refund: boolean) {
   await run(
     async () => {
       await send('order/' + row.id + (refund ? '/offline-refund' : '/void'), { note: result.value.trim() })
+      reminders.emit('refresh')
       if (open.value) await show(row.id)
     },
     refund ? '已登记退款' : '已撤销补录'
@@ -632,19 +641,23 @@ async function processOrder(action: string, title: string) {
   }
   return run(async () => {
     await send('order/' + row.id + '/' + action, { note: text })
+    reminders.emit('refresh')
     if (open.value) await show(row.id)
   })
 }
 function follow() {
   if (!note.value) return invalid('请填写联系结果')
   if (!orders.value && nextStatus.value === 'callback' && !nextTime.value) return invalid('请选择回访时间')
+  const next = orders.value || nextStatus.value === 'callback' ? nextTime.value : ''
+  if (next && next <= nowBJ()) return invalid('下次回访时间应晚于当前时间')
   const id = current.value!.id
   return run(async () => {
     await send(section.value + '/' + id + '/follow', {
       note: note.value,
       status: nextStatus.value,
-      nextTime: nextTime.value
+      nextTime: next
     })
+    if (orders.value) reminders.emit('refresh')
     if (open.value) await show(id)
   })
 }
@@ -664,6 +677,7 @@ function applyLink() {
     itemId: type ? n(q.itemId) : undefined,
     scheduleId: orders.value ? n(q.scheduleId) : undefined,
     status: orders.value && q.status === 'pending_schedule' ? 'pending_schedule' : undefined,
+    contact: orders.value && q.contact === '1' ? '1' : undefined,
     todo: q.todo === '1' ? '1' : undefined
   }
   if (!orders.value && q.status === 'pending') query.value.status = 'pending'
@@ -673,6 +687,12 @@ function applyLink() {
   if (n(q.id) && can(prefix + 'query')) show(Number(q.id))
 }
 applyLink()
+reminders.on(event => {
+  if (event === 'open' && route.path === path) {
+    applyLink()
+    load()
+  }
+})
 watch(
   () => route.fullPath,
   () => {

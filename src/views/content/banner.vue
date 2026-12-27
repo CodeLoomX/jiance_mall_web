@@ -1,8 +1,8 @@
 <template>
   <div class="ops-page">
     <Workspace
-      title="滚动栏管理"
-      :columns="['滚动图', '点击后前往', '状态']"
+      title="首页轮播"
+      :columns="['轮播图', '点击后前往', '状态']"
       :widths="['', '29%', '15%']"
       action-width="208px"
       v-model:page="page"
@@ -13,14 +13,14 @@
       :failed="failed"
       :sortable="can(permission + 'edit') && (total > 1 || sorting || !!filtered)"
       :sorting="sorting"
-      sort-label="滚动图"
+      sort-label="轮播图"
       @sort="sortMode"
       @load="load"
       @search="search"
       @reset="clearFilters"
     >
       <template #actions>
-        <el-button v-if="can(permission + 'add')" type="primary" icon="Plus" @click="edit()">新增滚动图</el-button>
+        <el-button v-if="can(permission + 'add')" type="primary" icon="Plus" @click="edit()">新增轮播图</el-button>
       </template>
       <template #filters>
         <el-input placeholder="搜索标题" v-model.trim="query.title" clearable @clear="search" />
@@ -81,7 +81,7 @@
                 ><el-dropdown-menu>
                   <el-dropdown-item
                     v-if="can(permission + 'remove')"
-                    @click="remove(row.title || '这张滚动图', () => delBanner(row.id!))"
+                    @click="remove(row.title || '这张轮播图', () => delBanner(row.id!))"
                     >删除</el-dropdown-item
                   >
                 </el-dropdown-menu></template
@@ -93,14 +93,14 @@
     </Workspace>
     <EditorPanel
       v-model="open"
-      :title="form.id ? '编辑滚动图' : '新增滚动图'"
+      :title="form.id ? '编辑轮播图' : '新增轮播图'"
       :value="form"
       :busy="busy"
       @save="submit"
     >
       <div class="ops-line banner-media">
         <el-form-item required label="图片"><Photo v-model="form.imageUrl" /></el-form-item>
-        <div v-if="form.imageUrl" class="slide" :class="form.themeStyle" aria-label="滚动图预览">
+        <div v-if="form.imageUrl" class="slide" :class="form.themeStyle" aria-label="轮播图预览">
           <img
             :src="media(form.imageUrl)"
             :class="{ emblem: form.imageUrl === '/profile/banner/academy.jpg' }"
@@ -239,7 +239,7 @@ async function edit(row?: CmsBanner) {
 }
 function submit() {
   const f = form.value
-  if (!f.imageUrl) return invalid('请上传滚动图')
+  if (!f.imageUrl) return invalid('请上传轮播图')
   if (!choices.value.some((t) => t.target === (f.jumpTarget || ''))) return invalid('请选择有效的跳转页面')
   return run(async () => {
     await (f.id ? updateBanner : addBanner)(f)
@@ -248,7 +248,7 @@ function submit() {
 }
 async function toggle(row: CmsBanner) {
   const off = row.status === '1'
-  if (off && !(await confirmAction('停用后将从首页移除这张滚动图。', '停用'))) return
+  if (off && !(await confirmAction('停用后将从首页移除这张轮播图。', '停用'))) return
   return run(() => changeBannerStatus(row.id!, off ? '0' : '1'), off ? '已停用' : '已启用')
 }
 </script>

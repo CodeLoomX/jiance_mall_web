@@ -9,6 +9,7 @@
     </template>
 
     <div class="right-menu">
+      <OrderReminder v-if="mayFollow" />
       <template v-if="appStore.device !== 'mobile'">
         <header-search id="header-search" class="right-menu-item" />
 
@@ -71,6 +72,8 @@ import useUserStore from '@/store/modules/user'
 import useLockStore from '@/store/modules/lock'
 import useSettingsStore from '@/store/modules/settings'
 import HeaderNotice from './HeaderNotice/index.vue'
+import OrderReminder from './OrderReminder.vue'
+import { checkPermi } from '@/utils/permission'
 
 const route = useRoute()
 const router = useRouter()
@@ -78,6 +81,10 @@ const appStore = useAppStore()
 const userStore = useUserStore()
 const lockStore = useLockStore()
 const settingsStore = useSettingsStore()
+const mayFollow = computed(() =>
+  ['list', 'query', 'follow'].every(key => checkPermi(['business:order:' + key])) &&
+  checkPermi(['business:scope:course', 'business:scope:product'])
+)
 
 function toggleSideBar(): void {
   appStore.toggleSideBar()

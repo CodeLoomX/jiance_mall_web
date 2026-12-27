@@ -1,7 +1,7 @@
 <template>
   <div class="ops-page">
     <Workspace
-      title="公告管理"
+      title="首页公告"
       :columns="['公告标题', '分类', '发布时间', '截止时间', '状态']"
       :widths="['', '14%', '17%', '17%', '11%']"
       action-width="192px"
@@ -94,9 +94,9 @@
           ><el-checkbox v-model="form.isTop" :true-value="1" :false-value="0">置顶</el-checkbox></el-form-item
         >
       </div>
-      <el-form-item label="正文" required
-        ><el-input v-model="form.content" type="textarea" :autosize="{ minRows: 6, maxRows: 14 }"
-      /></el-form-item>
+      <el-form-item label="正文" required>
+        <MarkdownEditor v-model="form.content" :rows="6" />
+      </el-form-item>
       <el-form-item label="摘要"
         ><el-input v-model="form.summary" type="textarea" :rows="2" maxlength="300"
       /></el-form-item>
@@ -143,7 +143,7 @@
       <article v-if="preview" class="preview">
         <h2>{{ preview.title || '公告标题' }}</h2>
         <div class="ops-muted">{{ categoryName(preview.category) }} {{ preview.publishTime?.slice(0, 16) }}</div>
-        <p>{{ preview.content || preview.summary }}</p>
+        <MarkdownPreview class="notice-body" :source="preview.content || preview.summary" />
       </article>
     </el-dialog>
     <el-drawer
@@ -204,6 +204,8 @@ import type { CmsNotice, CmsNoticeCategory, NoticeQueryParams } from '@/types/ap
 import type { Direction } from '@/components/Operations/workspace'
 import RowOrder from '@/components/Operations/RowOrder.vue'
 import Workspace from '@/components/Operations/Workspace.vue'
+import MarkdownPreview from '@/components/Operations/MarkdownPreview.vue'
+import MarkdownEditor from '@/components/Operations/MarkdownEditor.vue'
 import EditorPanel from '@/components/Operations/EditorPanel.vue'
 
 import { can, confirmAction, invalid, useWorkspace, nowBJ, pastDay, protectChanges } from '@/components/Operations/workspace'
@@ -334,8 +336,8 @@ async function toggle(row: CmsNotice) {
   margin: 0 0 12px;
   color: var(--el-text-color-primary);
 }
-.preview p {
-  white-space: pre-wrap;
+.notice-body {
+  margin-top: 14px;
   line-height: 1.8;
   font-size: 15px;
 }

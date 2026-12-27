@@ -13,6 +13,7 @@
         <slot v-if="!sorting" name="actions" />
       </div>
     </header>
+    <slot name="before-table" />
     <section class="ops-sheet" v-loading="loading || busy">
       <div v-if="sorting" class="ops-filters">全部{{ sortLabel }} · 移动后自动保存</div>
       <form v-else-if="$slots.filters" class="ops-filters" @submit.prevent="emit('search')">

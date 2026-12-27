@@ -77,7 +77,7 @@
         <section v-if="mayOrders" class="ops-sheet" :class="{ whole: !can('business:scope:course') }">
           <div class="ops-between">
             <h2>最新待办</h2>
-            <el-button type="primary" link @click="visit({})">订单与联系</el-button>
+            <el-button type="primary" link @click="visit({})">订单跟进</el-button>
           </div>
           <div v-if="!data.todos.length" class="ops-empty">暂无待办</div>
           <button
@@ -89,7 +89,7 @@
               visit({
                 section: o.section,
                 id: String(o.id),
-                ...(o.status === 'callback' ? { due: '1' } : { todo: '1' })
+                ...(o.status === 'callback' ? { due: '1' } : o.status === 'first_contact' ? { contact: '1' } : { todo: '1' })
               })
             "
           >
@@ -164,9 +164,9 @@ const shortcuts = [
   ['开班计划', '/business/schedule', 'business:course:schedule:list'],
   ['认证课程', '/business/course', 'business:course:list'],
   ['产品商城', '/business/product', 'business:product:list'],
-  ['订单与联系', '/trade/order', 'business:order:list'],
-  ['客户管理', '/trade/customer', 'business:customer:list'],
-  ['公告管理', '/content/notice', 'business:content:notice:list']
+  ['订单跟进', '/trade/order', 'business:order:list'],
+  ['客户档案', '/trade/customer', 'business:customer:list'],
+  ['首页公告', '/content/notice', 'business:content:notice:list']
 ].filter((a) => can(a[2]))
 const data = ref<Overview>(),
   loading = ref(false),
