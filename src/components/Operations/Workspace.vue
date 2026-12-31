@@ -1,7 +1,7 @@
 <template>
   <main class="ops">
     <header class="ops-header">
-      <h1>{{ title }}</h1>
+      <SectionLinks :title="title" />
       <div class="ops-actions">
         <el-button
           v-if="sortable"
@@ -14,7 +14,8 @@
       </div>
     </header>
     <slot name="before-table" />
-    <section class="ops-sheet" v-loading="loading || busy">
+    <slot v-if="$slots.calendar" name="calendar" />
+    <section v-else class="ops-sheet" v-loading="loading || busy">
       <div v-if="sorting" class="ops-filters">全部{{ sortLabel }} · 移动后自动保存</div>
       <form v-else-if="$slots.filters" class="ops-filters" @submit.prevent="emit('search')">
         <slot name="filters" />
@@ -56,6 +57,7 @@
   </main>
 </template>
 <script setup lang="ts">
+import SectionLinks from '@/components/Operations/SectionLinks.vue'
 defineProps<{
   title: string
   columns: string[]

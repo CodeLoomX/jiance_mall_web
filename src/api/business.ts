@@ -20,10 +20,14 @@ export interface Filters extends PageDomain {
   itemId?: string
   tag?: string
   method?: string
+  preference?: string
+  reply?: string
   scheduleId?: string
   todo?: string
   contact?: string
   source?: string
+  consult?: string
+  queue?: string
   unassigned?: string
   unlinked?: string
   historical?: string
@@ -86,6 +90,12 @@ export interface RecordRow {
   sourceInquiryId?: number
   itemId?: number
   buyerRemark?: string
+  preference?: string
+  reply?: string
+  contactBy?: string
+  lessons?: import('@/types/api/course').Lesson[]
+  journey?: { reply?: string; revision: number; reason?: string; preference?: string; contactBy?: string; contactedAt?: string; subscribed?: boolean }
+  notices?: { title: string; content: string; createdAt: string; delivery: string; wxResult?: string; revision: number }[]
   amountFen?: number | null
   paidFen?: number | null
   payStatus: string
@@ -103,7 +113,7 @@ export interface RecordRow {
   status: string
   detail?: string
   deliveryNote?: string
-  snapshot?: { counted?: boolean; specs?: Product['specs']; unit?: string; deliveryDesc?: string }
+  snapshot?: { trainingDays?: number; counted?: boolean; specs?: Product['specs']; unit?: string; deliveryDesc?: string }
   visitDate?: string
   receptionTime?: string
   receptionAddress?: string

@@ -16,17 +16,15 @@
   >
     <div class="ops-box">{{ row.name }} · 申请到访 {{ row.visitDate }}</div>
     <template v-if="!cancel">
-      <el-form-item label="接待时间" required>
-        <el-date-picker
-          v-model="form.receptionTime"
-          type="datetime"
-          :editable="false"
-          :disabled-date="pastDay"
-          value-format="YYYY-MM-DD HH:mm:ss"
-          format="YYYY-MM-DD HH:mm"
-          placeholder="选择日期和时间"
-        />
-      </el-form-item>
+      <div class="appointment-fields">
+        <el-form-item label="接待日期" required>
+          <el-date-picker v-model="form.day" type="date" :editable="false" :disabled-date="pastDay"
+            value-format="YYYY-MM-DD" placeholder="选择接待日期" />
+        </el-form-item>
+        <el-form-item label="接待时刻" required>
+          <el-time-picker v-model="form.clock" :editable="true" value-format="HH:mm" format="HH:mm" placeholder="选择或输入时刻" />
+        </el-form-item>
+      </div>
       <el-form-item label="接待地址" required
         ><el-input v-model.trim="form.receptionAddress" maxlength="255" placeholder="具体地址、楼层和房间"
       /></el-form-item>
@@ -54,7 +52,8 @@ const confirmed = computed(() => props.row.status === 'confirmed')
 const active = computed(() => confirmed.value || props.row.status === 'pending')
 function blank() {
   return {
-    receptionTime: props.row.receptionTime || '',
+    day: props.row.receptionTime?.slice(0,10) || props.row.visitDate || '',
+    clock: props.row.receptionTime?.slice(11,16) || '',
     receptionAddress: props.row.receptionAddress || '',
     receptionNote: props.row.receptionNote || '',
     note: ''
@@ -75,7 +74,9 @@ function save() {
     if (!f.note) return invalid('请填写取消原因')
     return submit('cancelled')
   }
-  if (!f.receptionTime || f.receptionTime < nowBJ()) return invalid('请选择有效的接待时间')
+  if (!f.day) return invalid('请选择接待日期')
+  if (!f.clock) return invalid('请选择接待时刻')
+  if (f.day + ' ' + f.clock + ':00' <= nowBJ()) return invalid('请选择未来的接待时间')
   if (!f.receptionAddress) return invalid('请填写接待地址')
   return submit('confirmed')
 }
@@ -84,7 +85,9 @@ async function submit(status: string) {
   busy.value = true
   try {
     await send('inquiry/' + props.row.id + '/visit', {
-      ...form.value,
+      receptionTime: status === 'confirmed' ? form.value.day + ' ' + form.value.clock + ':00' : props.row.receptionTime,
+      receptionAddress: form.value.receptionAddress,
+      receptionNote: form.value.receptionNote,
       note: status === 'arrived' ? '' : form.value.note,
       status,
       visitVersion: props.row.visitVersion
@@ -98,6 +101,9 @@ async function submit(status: string) {
 }
 </script>
 <style scoped>
+.appointment-fields { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 0 16px; }
+.appointment-fields :deep(.el-date-editor.el-input) { width: 100%; }
+@media (max-width: 540px) { .appointment-fields { grid-template-columns: 1fr; } }
 .reception {
   flex-wrap: wrap;
 }

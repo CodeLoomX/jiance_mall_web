@@ -1,7 +1,7 @@
 <template>
   <main class="ops tabbar">
     <header class="ops-header">
-      <h1>底部导航</h1>
+      <SectionLinks title="底部导航" />
       <div v-if="editable" class="ops-actions">
         <el-button v-if="dirty" :disabled="saving" @click="discard">撤销修改</el-button>
         <el-button type="primary" :disabled="!dirty || loading" :loading="saving" @click="save">保存修改</el-button>
@@ -42,6 +42,7 @@
 </template>
 
 <script setup lang="ts" name="Tabbar">
+import SectionLinks from '@/components/Operations/SectionLinks.vue'
 import { computed, onActivated, onDeactivated, onMounted, ref } from '@vue/runtime-core'
 import { ElMessage } from 'element-plus'
 import { can, protectChanges } from '@/components/Operations/workspace'

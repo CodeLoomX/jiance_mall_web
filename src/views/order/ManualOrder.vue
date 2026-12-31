@@ -45,7 +45,7 @@
       {{ course ? '暂无可登记的课程或原班期' : '暂无可登记的商品' }}
     </div>
     <div v-if="course && form.item && !form.item.scheduleId" class="ops-box">
-      登记后进入待排班名单，教务可根据学员时间安排班级。
+      确认实收金额后进入待排班名单。
     </div>
     <el-form-item v-if="form.item?.scheduleId" label="名额">
       <el-radio-group v-model="form.counted">

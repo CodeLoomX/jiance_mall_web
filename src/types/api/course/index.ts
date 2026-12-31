@@ -46,7 +46,10 @@ export interface ScheduleQueryParams extends PageDomain {
 }
 
 /** 开班计划实体 */
+export interface Lesson { date: string; start: string; end: string }
+
 export interface BizCourseSchedule extends BaseEntity {
+  lessons?: Lesson[]
   id?: number
   courseId?: number
   courseName?: string
@@ -57,6 +60,7 @@ export interface BizCourseSchedule extends BaseEntity {
   deadline?: string
   enrollmentOpen?: boolean
   historical?: boolean
+  mixed?: boolean
   unavailableReason?: string
   location: string
   capacity: number
@@ -68,6 +72,7 @@ export interface BizCourseSchedule extends BaseEntity {
 
 /** 班期已报名学员名单项 */
 export interface ScheduleStudentVO {
+  reply?: string
   itemName: string
   orderId: number
   memberId?: number

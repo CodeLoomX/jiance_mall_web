@@ -9,6 +9,7 @@
     </template>
 
     <div class="right-menu">
+      <el-tag v-if="rehearsal" type="warning" class="sandbox-label" effect="light">演练环境</el-tag>
       <OrderReminder v-if="mayFollow" />
       <template v-if="appStore.device !== 'mobile'">
         <header-search id="header-search" class="right-menu-item" />
@@ -74,6 +75,11 @@ import useSettingsStore from '@/store/modules/settings'
 import HeaderNotice from './HeaderNotice/index.vue'
 import OrderReminder from './OrderReminder.vue'
 import { checkPermi } from '@/utils/permission'
+
+import { detail as loadEnvironment } from '@/api/business'
+import { ref as envRef } from '@vue/runtime-core'
+const rehearsal = envRef(false)
+loadEnvironment<{ rehearsal: boolean }>('order/environment').then(data => { rehearsal.value = data.rehearsal })
 
 const route = useRoute()
 const router = useRouter()
@@ -177,6 +183,7 @@ async function toggleTheme(event?: MouseEvent): Promise<void> {
   }
 }
 
+.sandbox-label { align-self: center; white-space: nowrap; margin-right: 8px; }
 .navbar {
   height: 50px;
   overflow: hidden;

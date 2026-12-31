@@ -25,14 +25,6 @@
       </template>
       <template #filters>
         <el-input v-model.trim="query.keyword" placeholder="ID、姓名、昵称、电话、单位" clearable @clear="search" />
-        <el-input
-          v-if="can(prefix + 'openid')"
-          v-model.trim="query.openid"
-          maxlength="128"
-          clearable
-          placeholder="微信 OpenID 精确查询"
-          @clear="search"
-        />
         <el-select class="ledger-select" v-model="query.source" clearable placeholder="客户来源" @change="search">
           <el-option label="微信用户" value="wechat" /><el-option label="线下建档" value="offline" />
         </el-select>
@@ -49,7 +41,19 @@
         <el-select class="ledger-select" v-model="query.status" clearable placeholder="账号状态" @change="search">
           <el-option label="正常" value="1" /><el-option label="已拉黑" value="0" />
         </el-select>
+        <el-button link type="primary" @click="advanced = !advanced">
+          {{ advanced ? '收起筛选' : (query.openid || dates?.length) ? '更多筛选（已选）' : '更多筛选' }}
+        </el-button>
+        <el-input
+          v-if="advanced && can(prefix + 'openid')"
+          v-model.trim="query.openid"
+          maxlength="128"
+          clearable
+          placeholder="微信 OpenID 精确查询"
+          @clear="search"
+        />
         <el-date-picker
+          v-if="advanced"
           v-model="dates"
           type="daterange"
           value-format="YYYY-MM-DD"
@@ -67,12 +71,6 @@
             <div>
               <div class="ops-name">{{ row.realName || row.nickname || '微信用户' }}</div>
               <small>ID {{ row.id }}</small>
-              <el-tooltip v-if="row.openid" :content="row.openid" placement="top">
-                <button class="openid" type="button" aria-label="复制微信 OpenID" @click="copyId(row.openid)">
-                  OpenID ·
-                  {{ row.openid.length > 12 ? row.openid.slice(0, 4) + '…' + row.openid.slice(-6) : row.openid }}
-                </button>
-              </el-tooltip>
             </div>
           </div>
         </td>
@@ -95,12 +93,12 @@
         <td data-label="累计实收">
           {{ money(row.totalSpentFen) }}
           <small>报名 {{ row.registrationCount }} · 咨询 {{ row.inquiryCount }}</small>
+          <small v-if="row.mockRegistrationCount">模拟报名 {{ row.mockRegistrationCount }}</small>
         </td>
         <td data-label="近 30 天访问">
           <template v-if="!offline(row) && row.accessCount != null">
             {{ row.accessCount }} 次
             <small v-if="row.lastAccessTime" title="最近访问">{{ row.lastAccessTime.slice(0, 16) }}</small>
-            <small v-if="row.lastAccessIp" title="最近访问 IP">{{ row.lastAccessIp }}</small>
           </template>
           <template v-else>—</template>
         </td>
@@ -114,7 +112,6 @@
             }}</span>
             <span v-if="row.loginCount != null"> · {{ row.loginCount }} 次</span>
             <small v-if="row.lastLoginTime" title="最近登录">{{ row.lastLoginTime.slice(0, 16) }}</small>
-            <small v-if="row.lastLoginIp" title="最近登录 IP">{{ row.lastLoginIp }}</small>
           </template>
         </td>
         <td>
@@ -162,7 +159,7 @@
     <el-drawer
       class="ops ops-panel"
       title="客户档案"
-      size="min(100vw,610px)"
+      size="min(100vw,980px)"
       v-model="open"
       append-to-body
       destroy-on-close
@@ -315,6 +312,7 @@ async function copyId(value: string) {
     ElMessage.warning('请选中 OpenID 手动复制')
   }
 }
+const advanced = ref(false)
 const dates = ref<string[]>([])
 const tab = ref('orders'),
   current = ref<Member>(),
@@ -376,6 +374,7 @@ async function refreshHistory(section: 'orders' | 'inquiries') {
   }
 }
 function clear() {
+  advanced.value = false
   dates.value = []
   reset()
 }
@@ -436,19 +435,6 @@ async function change(row: Member, action: 'remark' | 'block' | 'unblock' | 'rem
 }
 .identity {
   user-select: all;
-}
-.ops-record .openid {
-  padding: 0;
-  background: none;
-  border: 0;
-  cursor: copy;
-  font-size: 12px;
-  color: var(--muted);
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-.ops-record .openid:hover {
-  color: var(--el-color-primary);
 }
 .ops-record .ops-name {
   overflow: hidden;

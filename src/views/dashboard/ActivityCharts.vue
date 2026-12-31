@@ -3,15 +3,14 @@
     <div class="ops-between">
       <h2>近 7 天</h2>
       <div class="legend">
-        <span><i :style="{ background: colors[0] }" />咨询</span
-        ><span><i :style="{ background: colors[1] }" />{{ salesOnly ? '成交' : '报名' }}</span>
+        <span v-for="item in lines" :key="item.key"><i :style="{ background: item.color }" />{{ item.name }}</span>
       </div>
     </div>
     <div
       class="chart"
       ref="trendEl"
       role="img"
-      :aria-label="salesOnly ? '近七天咨询与成交次数' : '近七天咨询与报名次数'"
+      :aria-label="trendLabel"
     ></div>
   </section>
   <section class="ops-sheet">
@@ -39,18 +38,25 @@ import { PieChart, LineChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent } from 'echarts/components'
 import { SVGRenderer } from 'echarts/renderers'
 use([PieChart, LineChart, GridComponent, TooltipComponent, SVGRenderer])
-type Activity = { date: string; products: number; inquiries: number; registrations: number }
+type Activity = { date: string; mockOrders: number; products: number; inquiries: number; registrations: number }
 const props = defineProps<{
   salesOnly: boolean
   trend: Activity[]
-  totals: { inquiries: number; registrations: number; visits: number; products: number }
+  totals: { mockOrders: number; inquiries: number; registrations: number; visits: number; products: number }
 }>()
-const colors = ['#2865cb', '#179783', '#e0a442', '#8491b2']
+const colors = ['#2865cb', '#179783', '#e0a442', '#8491b2', '#805fa9']
+const lines = computed(() => [
+  { key: 'inquiries', name: '咨询', color: colors[0] },
+  { key: props.salesOnly ? 'products' : 'registrations', name: props.salesOnly ? '成交' : '报名', color: colors[1] },
+  ...(props.totals.mockOrders ? [{ key: 'mockOrders', name: '模拟订单', color: colors[4] }] : [])
+])
+const trendLabel = computed(() => '近七天' + lines.value.map(item => item.name).join('、') + '次数')
 const parts = computed(() => [
   { name: '咨询意向', value: props.totals.inquiries },
   { name: '课程报名', value: props.totals.registrations },
   { name: '到访预约', value: props.totals.visits },
-  { name: '商品订单', value: props.totals.products }
+  { name: '商品订单', value: props.totals.products },
+  ...(props.totals.mockOrders ? [{ name: '模拟订单', value: props.totals.mockOrders }] : [])
 ])
 const count = computed(() => parts.value.reduce((n, o) => n + Number(o.value), 0))
 const trendEl = ref<HTMLDivElement>(),
@@ -85,15 +91,16 @@ function draw() {
       axisLabel: { color: text },
       splitLine: { lineStyle: { color: rule, type: 'dashed' } }
     },
-    series: ['inquiries', props.salesOnly ? 'products' : 'registrations'].map((key, i) => ({
-      name: i ? (props.salesOnly ? '成交' : '报名') : '咨询',
+    series: lines.value.map(({ key, name, color }) => ({
+      name,
+      color,
       type: 'line',
       symbol: 'circle',
       symbolSize: 7,
       lineStyle: { width: 2.5 },
-      data: props.trend.map((d: Activity) => d[key as 'inquiries' | 'registrations' | 'products'])
+      data: props.trend.map((d: Activity) => d[key as keyof Activity])
     }))
-  })
+  }, { replaceMerge: ['series'] })
   donut.setOption({
     animation: false,
     color: colors,
@@ -153,7 +160,8 @@ onBeforeUnmount(() => {
   font-size: 13px;
 }
 .legend {
-  gap: 18px;
+  flex-wrap: wrap;
+  gap: 8px 14px;
 }
 i {
   width: 9px;

@@ -1,10 +1,10 @@
 <template>
-  <div class="ops-page">
+  <div class="ops-page class-page">
     <Workspace
-      title="开班计划"
-      :columns="['班级名称', '开班时间', '上课地点', '已占 / 名额', '排班状态']"
-      :widths="['', '13%', '15%', '11%', '11%']"
-      action-width="323px"
+      title="班级管理"
+      :columns="['班级名称', '对应课程', '开班时间', '上课地点', '已占 / 名额', '模拟人数', '排班状态']"
+      :widths="['', '14%', '15%', '14%', '9%', '8%', '10%']"
+      action-width="164px"
       v-model:page="page"
       v-model:size="size"
       :total="total"
@@ -15,9 +15,16 @@
       @search="search"
       @reset="clearFilters"
     >
+      <template v-if="calendar" #calendar>
+        <AgendaCalendar ref="agenda" :day="String(route.query.day || '')" @day="setCalendar(true, $event)" />
+      </template>
       <template #actions>
+        <el-radio-group :model-value="calendar" @change="setCalendar(Boolean($event))">
+          <el-radio-button :value="false">列表</el-radio-button>
+          <el-radio-button :value="true">日历</el-radio-button>
+        </el-radio-group>
         <el-button v-if="can('business:order:list', 'business:scope:course')"
-          @click="router.push({ path: '/trade/order', query: { type: 'course', status: 'pending_schedule' } })">待排班学员</el-button>
+          @click="router.push('/teach/pending')">学员排班</el-button>
         <el-button v-if="mayArchive && can(permission + 'add')" @click="edit(undefined, false, true)"
           >补建历史班期</el-button
         >
@@ -28,7 +35,7 @@
           v-model.trim="query.scheduleName"
           clearable
           class="schedule-search"
-          placeholder="搜索班级名称"
+          placeholder="搜索班级或课程名称"
           @clear="search"
         />
         <el-date-picker
@@ -52,16 +59,12 @@
         <el-checkbox v-if="mayRoster" v-model="query.unmatchedOnly" @change="search">只看待补名单</el-checkbox>
       </template>
       <tr v-for="row in rows" :key="row.id">
-        <td>
-          <div class="ops-name">{{ row.scheduleName }}</div>
-          <small v-if="row.courseName">原课程 · {{ row.courseName }}</small>
-        </td>
-        <td data-label="开班时间">
-          {{ row.startDate }}<small>{{ row.startTime?.slice(0, 5) || '—' }}</small>
-        </td>
-        <td data-label="上课地点">{{ row.location }}</td>
+        <td class="plan-cell" :title="row.scheduleName"><strong>{{ row.scheduleName }}</strong></td>
+        <td class="plan-cell" data-label="对应课程" :title="row.courseName">{{ row.courseName || '跨课合班' }}</td>
+        <td class="plan-cell" data-label="开班时间">{{ row.startDate }} {{ row.startTime?.slice(0, 5) }}</td>
+        <td class="plan-cell" data-label="上课地点" :title="row.location">{{ row.location }}</td>
         <td data-label="已占 / 名额">
-          {{ row.enrolledCount || 0 }} / {{ row.capacity }}<small v-if="row.mockCount">模拟 {{ row.mockCount }}</small>
+          {{ row.enrolledCount || 0 }} / {{ row.capacity }}
           <el-progress
             class="ops-meter"
             :percentage="Math.min(100, (100 * (row.enrolledCount || 0)) / row.capacity)"
@@ -70,6 +73,7 @@
             color="#809eca"
           />
         </td>
+        <td data-label="模拟人数">{{ row.mockCount || 0 }}</td>
         <td data-label="排班状态">
           <span
             class="ops-status"
@@ -85,27 +89,20 @@
             <el-button v-if="mayAssign && !row.unavailableReason" link type="primary"
               @click="assignment?.start({ plan: row })">分配学员</el-button>
             <el-button v-if="mayRoster" link type="primary" @click="roster(row.id!)">名单</el-button>
-            <el-button v-if="editable && (!isArchived(row) || mayArchive)" link type="primary" @click="edit(row)">{{
-              incomplete(row) ? '补全时间' : '编辑'
+            <el-button v-if="editable && (!isArchived(row) || mayArchive) && (!mayAssign || row.unavailableReason)" link type="primary" @click="edit(row)">{{
+              incomplete(row) ? '补全时间' : row.unavailableReason === '课表待补全' ? '补课表' : '编辑'
             }}</el-button>
-            <el-button
-              v-if="can('business:order:list', 'business:scope:course')"
-              link
-              type="primary"
-              @click="router.push({ path: '/trade/order', query: { scheduleId: row.id } })"
-              >订单</el-button
-            >
-            <el-button
-              v-if="can(permission + 'remove') && (!isArchived(row) || mayArchive)"
-              link
-              type="danger"
-              @click="drop(row)"
-              >删除</el-button
-            >
-            <el-dropdown v-if="canRegister(row) || can(permission + 'add', permission + 'query')" trigger="click">
+            <el-dropdown v-if="(editable && mayAssign && !row.unavailableReason) || can('business:order:list', 'business:scope:course') || (can(permission + 'remove') && (!isArchived(row) || mayArchive)) ||
+              canRegister(row) || can(permission + 'add', permission + 'query')" trigger="click">
               <el-button link aria-label="更多操作" icon="MoreFilled" />
-              <template #dropdown
-                ><el-dropdown-menu>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item v-if="editable && mayAssign && !row.unavailableReason && (!isArchived(row) || mayArchive)"
+                    @click="edit(row)">编辑班级</el-dropdown-item>
+                  <el-dropdown-item v-if="can('business:order:list', 'business:scope:course')"
+                    @click="router.push({ path: '/business/order', query: { scheduleId: row.id } })">关联订单</el-dropdown-item>
+                  <el-dropdown-item v-if="can(permission + 'remove') && (!isArchived(row) || mayArchive)"
+                    @click="drop(row)">删除班级</el-dropdown-item>
                   <el-dropdown-item v-if="can(permission + 'add', permission + 'query')" @click="edit(row, true)"
                     >复制班级</el-dropdown-item
                   >
@@ -124,7 +121,7 @@
       :title="rosterTitle"
       class="ops ops-panel"
       append-to-body
-      size="min(100vw,820px)"
+      size="min(100vw,1390px)"
       destroy-on-close
     >
       <div class="ops-between roster-head">
@@ -134,6 +131,11 @@
           <span v-if="students.length > registered"> · 模拟 {{ students.length - registered }} 人</span>
         </div>
         <div class="ops-actions">
+          <el-select v-model="rosterReply" style="width:164px" placeholder="全部学员反馈" aria-label="按学员反馈筛选">
+            <el-option value="" :label="'全部反馈（'+students.length+'）'" />
+            <el-option v-for="(name,key) in responses" :key="key" :value="key"
+              :label="name+'（'+responseCount(key)+'）'" />
+          </el-select>
           <el-button
             v-if="unmatched && rosterPlan && canRegister(rosterPlan)"
             type="primary"
@@ -142,45 +144,44 @@
           >
           <el-button
             v-if="can(permission + 'export')"
-            :disabled="!students.length"
+            :disabled="!visibleStudents.length"
             icon="Download"
             @click="exportRoster"
             >导出名单</el-button
           >
         </div>
       </div>
-      <table v-if="students.length" class="roster">
+      <table v-if="visibleStudents.length" class="roster" aria-label="学员名单">
         <thead>
           <tr>
-            <th>学员 / 课程</th>
+            <th>学员姓名</th>
             <th>联系电话</th>
-            <th>订单号 / 收款信息</th>
-            <th>渠道</th>
-            <th>状态</th>
+            <th>报名课程</th>
+            <th>客户编号</th>
+            <th>订单编号</th>
+            <th>支付渠道</th>
+            <th>收款时间</th>
+            <th>排班状态</th><th>学员反馈</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="row in students" :key="row.orderId">
-            <td class="student">
-              {{ row.studentName }}
-              <small>{{ row.itemName }}</small>
-              <small>{{ row.memberId ? '客户 #' + row.memberId : '访客' }}</small>
+          <tr v-for="row in visibleStudents" :key="row.orderId">
+            <td data-label="学员姓名" :title="row.studentName">{{ row.studentName }}</td>
+            <td data-label="联系电话">{{ row.studentPhone }}</td>
+            <td data-label="报名课程" :title="row.itemName">{{ row.itemName }}</td>
+            <td data-label="客户编号">{{ row.memberId ? '#' + row.memberId : '访客' }}</td>
+            <td data-label="订单编号" class="receipt" :title="row.orderNo">
+              <button v-if="mayOpenOrder" type="button" class="order-link" @click="openOrder(row)">{{ displayOrder(row.orderNo) }}</button>
+              <span v-else>{{ displayOrder(row.orderNo) }}</span>
             </td>
-            <td class="student-phone">{{ row.studentPhone }}</td>
-            <td class="receipt">
-              <el-button v-if="mayOpenOrder" link type="primary" class="order-link" @click="openOrder(row)">{{
-                row.orderNo
-              }}</el-button>
-              <span v-else>{{ row.orderNo }}</span>
-              <small v-if="row.payStatus === 'unrecorded'">{{ methods.unrecorded }}</small>
-              <small v-else-if="row.payTime">{{ row.payTime.slice(0, 16) }}</small>
-            </td>
-            <td>{{ methods[row.payMethod] }}</td>
-            <td>{{ labels[row.orderStatus] }}</td>
+            <td data-label="支付渠道">{{ methods[row.payMethod] }}</td>
+            <td data-label="收款时间">{{ row.payStatus === 'unrecorded' ? methods.unrecorded : row.payTime?.slice(0, 16) || '—' }}</td>
+            <td data-label="排班状态">{{ labels[row.orderStatus] }}</td>
+            <td data-label="学员反馈" :class="{ 'ops-warn': row.reply==='change' }">{{ responses[row.reply || 'none'] }}</td>
           </tr>
         </tbody>
       </table>
-      <div v-else class="ops-empty">暂未分配学员</div>
+      <div v-else class="ops-empty">{{ rosterReply ? '没有符合筛选条件的学员' : '暂未分配学员' }}</div>
     </el-drawer>
     <EditorPanel
       v-model="open"
@@ -199,7 +200,13 @@
       "
       @save="submit"
     >
-      <el-form-item v-if="form.historical" label="原课程" required>
+      <el-form-item v-if="!form.historical && !form.id" label="班级类型">
+        <el-radio-group v-model="form.mixed" @change="form.courseId = undefined">
+          <el-radio :value="false">单课班级</el-radio>
+          <el-radio :value="true">跨课合班</el-radio>
+        </el-radio-group>
+      </el-form-item>
+      <el-form-item v-if="!form.mixed" :label="form.historical ? '原课程' : '对应课程'" required>
         <el-select v-model="form.courseId" placeholder="请选择课程" filterable :disabled="!!form.id">
           <el-option
             v-for="c in courses"
@@ -259,11 +266,13 @@
           </el-radio-group>
         </el-form-item>
       </div>
+      <LessonEditor v-if="!form.historical" v-model="form.lessons" :date="form.startDate" :time="form.startTime"
+        :existing="!!form.id" :min-days="minDays" />
     </EditorPanel>
   </div>
 </template>
 <script setup lang="ts" name="Schedule">
-import { ref, watch, onDeactivated } from '@vue/runtime-core'
+import { ref, computed, watch, onDeactivated } from '@vue/runtime-core'
 import { download } from '@/utils/request'
 import { states as methods } from '@/api/business'
 import {
@@ -276,7 +285,9 @@ import {
   scheduleConflicts,
   delSchedule
 } from '@/api/course'
-import type { BizCourse, BizCourseSchedule, ScheduleQueryParams, ScheduleStudentVO } from '@/types/api/course'
+import type { Lesson, BizCourse, BizCourseSchedule, ScheduleQueryParams, ScheduleStudentVO } from '@/types/api/course'
+import LessonEditor from './LessonEditor.vue'
+import AgendaCalendar from '@/components/Operations/AgendaCalendar.vue'
 import AssignStudents from '../order/AssignStudents.vue'
 import ManualOrder from '../order/ManualOrder.vue'
 import Workspace from '@/components/Operations/Workspace.vue'
@@ -284,6 +295,7 @@ import EditorPanel from '@/components/Operations/EditorPanel.vue'
 
 import { can, confirmAction, invalid, useWorkspace, nowBJ, pastDay } from '@/components/Operations/workspace'
 const students = ref<ScheduleStudentVO[]>([])
+const displayOrder=(value: string)=>value.length>20 ? value.slice(0,6)+'…'+value.slice(-9) : value
 const rosterOpen = ref(false)
 const rosterTitle = ref('')
 type PlanRef = Pick<BizCourseSchedule, 'id' | 'courseId' | 'enrollStatus' | 'unavailableReason'>
@@ -291,8 +303,12 @@ const rosterPlan = ref<PlanRef>()
 const rosterId = ref(0),
   registered = ref(0),
   unmatched = ref(0)
+const rosterReply=ref('')
+const responses: Record<string,string>={waiting:'待确认',accepted:'已确认',change:'申请调班',none:'无需确认'}
+const responseCount=(key: string | number)=>students.value.filter(s=>(s.reply || 'none')===key).length
+const visibleStudents=computed(()=>students.value.filter(s=>!rosterReply.value || (s.reply || 'none')===rosterReply.value))
 const exportRoster = () =>
-  download('/admin/course/schedule/' + rosterId.value + '/students/export', {}, '学员名单.xlsx', { timeout: 120000 })
+  download('/admin/course/schedule/' + rosterId.value + '/students/export', {reply:rosterReply.value}, '学员名单.xlsx', { timeout: 120000 })
 onDeactivated(() => {
   rosterOpen.value = false
 })
@@ -306,6 +322,7 @@ async function roster(id: number) {
   const current = beginEdit()
   const result = await listScheduleStudents(id)
   if (!current()) return
+  rosterReply.value=''
   students.value = result.data || []
   const { courseId, enrollStatus, unavailableReason } = result
   rosterPlan.value = { id, courseId, enrollStatus, unavailableReason }
@@ -336,17 +353,18 @@ function register(row: PlanRef, originalOnly = false) {
 }
 async function refreshOrders() {
   await load()
+  agenda.value?.load()
   if (rosterOpen.value) await roster(rosterId.value)
 }
 const router = useRouter()
 function openOrder(row: ScheduleStudentVO) {
-  router.push({ path: '/trade/order', query: { id: row.orderId, scheduleId: rosterId.value } })
+  router.push({ path: '/business/order', query: { id: row.orderId, scheduleId: rosterId.value } })
 }
 const states: Record<string, string> = {
   open: '可分配',
   nearly_full: '即将满班',
   full: '已满班',
-  unconfirmed: '时间待补全',
+  unconfirmed: '时间或课表待补全',
   paused: '已关闭',
   started: '已开班',
   archived: '历史班期'
@@ -370,6 +388,17 @@ const {
   remove
 } = useWorkspace(listSchedules, (): ScheduleQueryParams => ({}))
 const route = useRoute()
+const agenda = ref<InstanceType<typeof AgendaCalendar>>()
+const calendar = computed(() => route.query.calendar === '1')
+function setCalendar(show: boolean, day?: string) {
+  router.replace({ path: '/teach/schedule', query: show ? { calendar: '1', day } : {} })
+}
+watch(rosterOpen, value => {
+  if (!value && route.path === '/teach/schedule' && route.query.rosterId) {
+    const { rosterId, ...query } = route.query
+    router.replace({ query })
+  }
+})
 function openRosterLink() {
   const id = Number(route.query.rosterId)
   if (mayRoster && Number.isSafeInteger(id) && id > 0) roster(id)
@@ -378,11 +407,10 @@ openRosterLink()
 watch(
   () => route.fullPath,
   () => {
-    if (route.path === '/business/schedule') {
+    if (route.path === '/teach/schedule') {
       beginEdit()
-      rosterOpen.value = false
-      query.value = {}
-      search()
+      if (!route.query.rosterId) rosterOpen.value = false
+      if (!calendar.value) load()
       openRosterLink()
     }
   }
@@ -396,32 +424,35 @@ function state(row: BizCourseSchedule) {
   return row.unavailableReason || states[row.enrollStatus || ''] || '待确认'
 }
 const copying = ref(false)
-const blank = (): BizCourseSchedule => ({
+const blank = (): BizCourseSchedule & { lessons: Lesson[] } => ({
+  mixed: false,
+  lessons: [],
   scheduleName: '',
   startDate: '',
   location: '',
   capacity: 20,
   enrollmentOpen: true
 })
-type PlanForm = Omit<BizCourseSchedule, 'capacity'> & { capacity?: number }
+type PlanForm = Omit<BizCourseSchedule, 'capacity'> & { capacity?: number; lessons: Lesson[] }
 const form = ref<PlanForm>(blank())
+const minDays = computed(()=>courses.value.find(x=>x.id===form.value.courseId)?.trainingDays || 1)
 async function edit(row?: BizCourseSchedule, copy = false, historical = false) {
   const current = beginEdit()
   const f = row ? (await getSchedule(row.id!)).data : undefined
-  if (historical || (f && !copy && isArchived(f))) courses.value = (await listCourseOptions()).data || []
+  courses.value = (await listCourseOptions()).data || []
   if (!current() || (row && !f)) return
   copying.value = copy
   if (f) {
     form.value = copy
-      ? { ...blank(), location: f.location, capacity: f.capacity }
-      : { ...f, historical: isArchived(f) }
+      ? { ...blank(), courseId: f.courseId, location: f.location, capacity: f.capacity }
+      : { ...f, lessons:f.lessons || [], mixed: !f.courseId, historical: isArchived(f) }
   } else form.value = { ...blank(), historical, enrollmentOpen: !historical }
   if (historical) form.value.capacity = undefined
   open.value = true
 }
 async function submit() {
   const f = { ...form.value, location: form.value.location.trim() }
-  if (f.historical && !f.courseId) return invalid('请选择课程')
+  if (!f.mixed && !f.courseId) return invalid('请选择课程')
   if (!f.scheduleName.trim()) return invalid('请填写班级名称')
   if (!f.startDate) return invalid('请选择开班日期')
   const start = f.startDate + ' ' + (f.startTime || '23:59:59')
@@ -430,6 +461,13 @@ async function submit() {
       return invalid('请选择已经开班的日期，今天开班需填写实际时刻')
   } else {
     if (!f.startTime) return invalid('请选择开班时刻')
+    if (!f.lessons.length || new Set(f.lessons.map(l=>l.date)).size<minDays.value)
+      return invalid('请生成至少 '+minDays.value+' 个上课日的课表')
+    for(const [i,l] of f.lessons.entries()) {
+      const previous=f.lessons[i-1]
+      if(!l.date || !l.start || !l.end || l.end<=l.start) return invalid('请核对第 '+(i+1)+' 个时段的日期和起止时间')
+      if(previous && l.date+l.start<previous.date+previous.end) return invalid('第 '+(i+1)+' 个时段与前一课重叠或顺序不对')
+    }
     if (!f.id && start <= nowBJ()) return invalid('请选择未来的开班时间')
   }
   if (!f.location) return invalid('请填写上课地点')
@@ -449,12 +487,15 @@ async function submit() {
       courseId,
       scheduleName,
       historical: !!f.historical,
+      mixed: !!f.mixed,
       startDate,
       startTime,
       enrollmentOpen,
       location,
+      lessons: f.historical ? undefined : f.lessons,
       capacity: f.capacity!
     })
+    agenda.value?.load()
     if (f.historical && !id) {
       query.value = { courseId, enrollStatus: 'archived', scheduleName: scheduleName.trim() }
       page.value = 1
@@ -468,12 +509,21 @@ function drop(row: BizCourseSchedule) {
 }
 </script>
 <style scoped>
+@container (min-width: 981px) {
+  .plan-cell { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .class-page :deep(.ops-table td:last-child .ops-actions) { flex-wrap: nowrap; gap: 10px; }
+  .class-page :deep(.ops-table td:last-child) { padding-right: 14px; }
+}
+@container (min-width: 981px) and (max-width: 1120px) {
+  .class-page :deep(.ops-table th), .class-page :deep(.ops-table td) { font-size: 13px; padding-inline: 6px; }
+  .class-page :deep(.ops-table th:first-child), .class-page :deep(.ops-table td:first-child) { padding-left: 13px; }
+}
 .roster {
   width: 100%;
   table-layout: fixed;
   text-align: left;
   border-collapse: collapse;
-  overflow-wrap: anywhere;
+  font-size: 14px;
 }
 .roster th {
   background: var(--el-fill-color-light);
@@ -482,72 +532,68 @@ function drop(row: BizCourseSchedule) {
 }
 .roster th,
 .roster td {
-  padding: 10px;
+  padding: 14px 12px;
   border-bottom: 1px solid var(--rule);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
-.roster th:first-child {
-  width: 15%;
+.roster th:nth-child(1) { width: 9%; }
+@media (min-width:1091px) and (max-width:1280px) {
+  .roster td,.roster th {padding:13px 8px}
 }
-.roster th:nth-child(2) {
-  width: 18%;
-}
-.roster th:nth-child(3) {
-  width: 42%;
-}
-.roster small {
-  display: block;
-  font-size: 13px;
-  color: var(--muted);
+.roster th:nth-child(2) { width: 11%; }
+.roster th:nth-child(4) { width: 9%; }
+.roster th:nth-child(5) { width: 16%; }
+.roster th:nth-child(9) { width: 9%; }
+.roster th:nth-child(6), .roster th:nth-child(8) { width: 9%; }
+.roster th:nth-child(7) { width: 156px; }
+.roster .receipt, .roster .order-link {
+  font: 13px/1.55 ui-monospace, Consolas, monospace;
 }
 .roster .order-link {
-  text-align: left;
-  white-space: normal;
-  word-break: break-all;
+  display: block;
   max-width: 100%;
-  line-height: 1.5;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--el-color-primary);
+  text-align: left;
+  cursor: pointer;
 }
-@media (max-width: 740px) {
-  .roster,
-  .roster tbody {
-    display: block;
-  }
-  .roster thead {
-    display: none;
-  }
+.roster .order-link:hover { text-decoration: underline; }
+@media (max-width: 1090px) {
+  .roster, .roster tbody { display: block; }
+  .roster thead { display: none; }
   .roster tr {
     display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: baseline;
-    gap: 4px 12px;
+    grid-template-columns: repeat(3, minmax(0,1fr));
+    gap: 16px 22px;
     border-top: 1px solid var(--rule);
-    padding: 14px 0;
+    padding: 18px 0;
   }
-  .roster td {
+  .roster td, .roster .order-link {
     padding: 0;
     border: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
-  .roster .student {
-    font-weight: 600;
+  .roster td::before {
+    display: block;
+    content: attr(data-label);
+    font: 13px/1.5 var(--el-font-family);
+    color: var(--muted);
+    margin-bottom: 4px;
   }
-  .student small {
-    display: inline;
-    font-weight: 400;
-    margin-left: 5px;
-  }
-  .roster .receipt {
-    grid-column: 1 / -1;
-    grid-row: 3;
-    min-width: 0;
-    font-size: 13px;
-  }
-  .roster .order-link {
-    font-size: 13px;
-  }
-  .student-phone,
-  .roster td:last-child {
-    text-align: right;
-  }
+  .roster .receipt { grid-column: span 2; }
+}
+@media (max-width: 700px) {
+  .roster tr { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+  .roster td:nth-child(3), .roster .receipt { grid-column: 1/-1; }
+  .roster .receipt { order: 1; }
 }
 .roster-head {
   flex-wrap: wrap;

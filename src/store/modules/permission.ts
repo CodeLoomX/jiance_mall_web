@@ -1,4 +1,5 @@
 import auth from '@/plugins/auth'
+import { operationsMenu } from '@/router/operations'
 import router, { constantRoutes, dynamicRoutes } from '@/router'
 import { getRouters } from '@/api/menu'
 import Layout from '@/layout/index.vue'
@@ -36,9 +37,10 @@ const usePermissionStore = defineStore(
         return new Promise(resolve => {
           // 向后端请求路由数据
           getRouters().then(res => {
-            const sdata = JSON.parse(JSON.stringify(res.data))
-            const rdata = JSON.parse(JSON.stringify(res.data))
-            const defaultData = JSON.parse(JSON.stringify(res.data))
+            const menu = operationsMenu(res.data || [], auth.hasPermi)
+            const sdata = JSON.parse(JSON.stringify(menu))
+            const rdata = JSON.parse(JSON.stringify(menu))
+            const defaultData = JSON.parse(JSON.stringify(menu))
             const sidebarRoutes = filterAsyncRouter(sdata)
             const rewriteRoutes = filterAsyncRouter(rdata, false, true)
             const defaultRoutes = filterAsyncRouter(defaultData)

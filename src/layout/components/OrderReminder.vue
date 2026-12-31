@@ -40,7 +40,7 @@ const hint = computed(() => {
 })
 
 function openOrders() {
-  const target = { path: '/trade/order', query: { section: 'order', contact: '1' } }
+  const target = { path: '/business/order', query: { section: 'order', contact: '1' } }
   // 已在同一路由时，清除操作员临时追加的筛选并回到第一页。
   if (router.currentRoute.value.fullPath === router.resolve(target).fullPath) reminders.emit('open')
   else router.push(target)

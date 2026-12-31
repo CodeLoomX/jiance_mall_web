@@ -1,7 +1,7 @@
 <template>
   <div class="ops-page">
     <Workspace
-      title="认证类别"
+      title="课程分类"
       :columns="['认证类别', '课程数', '首页快捷入口', '状态']"
       :widths="['', '17%', '21%', '14%']"
       action-width="192px"

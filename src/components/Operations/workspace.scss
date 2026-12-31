@@ -20,7 +20,7 @@ main.ops.fade-transform-leave-to {
   --el-color-primary: #225dc4;
   --el-color-primary-light-3: #4075d1;
   --el-color-primary-dark-2: #194fae;
-  --el-border-radius-base: 7px;
+  --el-border-radius-base: 5px;
   --el-component-size: 38px;
   --el-component-size-small: 34px;
   --el-font-size-base: 14px;
@@ -111,7 +111,7 @@ main.ops {
   width: 100%;
   max-width: 1580px;
   margin: 0 auto;
-  padding: 26px clamp(16px, 2.25vw, 38px) 56px;
+  padding: 21px clamp(16px, 2vw, 32px) 42px;
   container-type: inline-size;
 }
 .ops-header,
@@ -135,7 +135,7 @@ main.ops {
 }
 .ops-sheet {
   background: var(--el-bg-color);
-  border-radius: 12px;
+  border-radius: 8px;
   border: 1px solid var(--rule);
   overflow: hidden;
 }
@@ -144,7 +144,7 @@ main.ops {
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
-  padding: 18px 22px;
+  padding: 15px 18px;
 }
 .ops-filters > .el-input {
   width: clamp(190px, 22%, 320px);

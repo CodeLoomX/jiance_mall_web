@@ -1,7 +1,7 @@
 <template>
   <div class="ops-page">
     <Workspace
-      title="产品商城"
+      title="产品展示"
       :columns="['商品名称', '价格', '购买方式', '上架状态', '更新时间']"
       :widths="['', '15%', '14%', '12%', '16%']"
       action-width="236px"

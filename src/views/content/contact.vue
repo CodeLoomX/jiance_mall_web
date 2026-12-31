@@ -1,7 +1,7 @@
 <template>
   <div class="ops-page">
     <Workspace
-      title="联系方式"
+      title="顾问客服"
       :columns="['联系人 / 客服', '联系电话', '微信号', '二维码', '使用位置']"
       :widths="['21%', '18%', '18%', '10%', '']"
       action-width="138px"

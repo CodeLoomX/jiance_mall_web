@@ -1,7 +1,7 @@
 <template>
   <main class="ops profile">
     <header class="ops-header">
-      <h1>{{ company ? '公司介绍' : '学院介绍' }}</h1>
+      <SectionLinks :title="company ? '公司介绍' : '学院介绍'" />
       <div v-if="editable" class="ops-actions">
         <el-button v-if="dirty" :disabled="saving" @click="discard">撤销修改</el-button>
         <el-button type="primary" :loading="saving" :disabled="!dirty || loading" @click="save">保存修改</el-button>
@@ -153,6 +153,7 @@
   </main>
 </template>
 <script setup lang="ts">
+import SectionLinks from '@/components/Operations/SectionLinks.vue'
 import { ref, computed, onMounted, onDeactivated, onActivated } from '@vue/runtime-core'
 import { ElMessage } from 'element-plus'
 import MarkdownEditor from '@/components/Operations/MarkdownEditor.vue'

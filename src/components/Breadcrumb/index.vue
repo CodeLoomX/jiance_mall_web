@@ -34,7 +34,7 @@ function getBreadcrumb(): void {
   }
   // 判断是否为首页
   if (!isDashboard(matched[0])) {
-    matched = [{ path: "/index", meta: { title: "首页" } }].concat(matched)
+    matched = [{ path: "/index", meta: { title: "运营总览" } }].concat(matched)
   }
   levelList.value = matched.filter(item => item.meta && item.meta.title && (item.meta.breadcrumb as boolean) !== false)
 }
@@ -93,5 +93,8 @@ getBreadcrumb()
     color: #97a8be;
     cursor: text;
   }
+}
+@media (max-width: 600px) {
+  .app-breadcrumb :deep(.el-breadcrumb__item:not(:last-child)) { display: none }
 }
 </style>

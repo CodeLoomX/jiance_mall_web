@@ -1,7 +1,7 @@
 <template>
   <div class="ops-page">
     <Workspace
-      title="认证课程"
+      title="课程管理"
       :columns="['课程名称', '授课安排', '学费', '上架状态']"
       :widths="['', '23%', '16%', '15%']"
       action-width="236px"
@@ -20,6 +20,7 @@
       @reset="clearFilters"
     >
       <template #actions>
+        <EnrollmentPolicy v-if="can(permission + 'edit')" />
         <el-button v-if="can(permission + 'add')" type="primary" icon="Plus" @click="edit()">新增课程</el-button>
       </template>
       <template #filters>
@@ -188,6 +189,7 @@ import {
   moveCourse
 } from '@/api/course'
 import type { BizCourse, CourseCategory, CourseQueryParams } from '@/types/api/course'
+import EnrollmentPolicy from './EnrollmentPolicy.vue'
 import ManualOrder from '../order/ManualOrder.vue'
 import Workspace from '@/components/Operations/Workspace.vue'
 import MarkdownEditor from '@/components/Operations/MarkdownEditor.vue'

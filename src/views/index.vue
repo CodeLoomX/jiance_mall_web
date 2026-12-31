@@ -1,10 +1,12 @@
 <template>
   <main class="ops dashboard">
     <header class="ops-header">
-      <h1>{{ allowed ? '运营看板' : title }}</h1>
+      <h1>{{ allowed ? '运营总览' : title }}</h1>
       <div v-if="allowed" class="ops-actions">
-        <el-button v-if="mayOrders" @click="visit({ section: 'order', todo: '1' })">待处理订单</el-button>
-        <el-button v-if="mayOrders" @click="visit({ section: 'inquiry', todo: '1' })">待处理申请</el-button>
+        <el-radio-group v-if="mayOrders" v-model="analysis">
+          <el-radio-button :value="false">当前待办</el-radio-button>
+          <el-radio-button :value="true">经营分析</el-radio-button>
+        </el-radio-group>
         <el-button :loading="loading" aria-label="刷新" icon="Refresh" @click="refresh" />
       </div>
     </header>
@@ -20,7 +22,18 @@
     </section>
     <el-skeleton v-else-if="!data" :rows="10" animated />
     <template v-else>
-      <section class="metrics ops-sheet">
+      <section v-if="!analysis" class="ops-sheet work-counts">
+        <button v-for="item in workload" :key="item.title" @click="router.push(item.to)">
+          <span>{{ item.title }}<el-icon><ArrowRight /></el-icon></span>
+          <strong>{{ item.number }}</strong>
+        </button>
+      </section>
+      <div class="scheduling-queues" v-if="!analysis && mayOrders && can('business:scope:course')">
+        <span>排班跟进</span>
+        <button @click="router.push('/teach/pending?queue=followed')">已联系待分班 <b>{{ data.totals.followedCount }}</b> ›</button>
+        <button @click="router.push('/teach/pending?queue=noPlan')">暂无可用班级 <b>{{ data.totals.noPlanCount }}</b> ›</button>
+      </div>
+      <section v-if="analysis" class="metrics ops-sheet">
         <div v-for="item in metrics" :key="item.label">
           <span>{{ item.label }}</span>
           <strong>{{ item.number }}</strong>
@@ -28,16 +41,16 @@
         </div>
       </section>
       <div class="row">
-        <ActivityCharts :trend="data.trend" :totals="data.totals" :sales-only="salesOnly" />
-        <section v-if="can('business:scope:course')" class="ops-sheet" :class="{ whole: !mayOrders }">
+        <ActivityCharts v-if="analysis" :trend="data.trend" :totals="data.totals" :sales-only="salesOnly" />
+        <section v-if="(!analysis || !mayOrders) && can('business:scope:course')" class="ops-sheet" :class="{ whole: !mayOrders }">
           <div class="ops-between">
             <h2>即将开班</h2>
             <el-button
               v-if="can('business:course:schedule:list')"
               link
               type="primary"
-              @click="router.push('/business/schedule')"
-              >开班计划</el-button
+              @click="router.push('/teach/schedule')"
+              >班级管理</el-button
             >
           </div>
           <div v-if="!data.plans.length" class="ops-empty">暂无即将开班的班期</div>
@@ -55,7 +68,7 @@
                   type="primary"
                   link
                   @click="visit({ section: 'order', scheduleId: String(plan.id) })"
-                  >报名 {{ plan.registrations }}</el-button
+                  >{{ plan.registrations ? '报名 ' + plan.registrations : '模拟 ' + plan.mockCount }}</el-button
                 >
                 <template v-else>报名 {{ plan.registrations }}</template>
                 <template v-if="plan.enrolledCount > plan.registrations">
@@ -64,20 +77,23 @@
                     v-if="mayRoster"
                     link
                     type="primary"
-                    @click="router.push({ path: '/business/schedule', query: { rosterId: plan.id } })"
+                    @click="router.push({ path: '/teach/schedule', query: { rosterId: plan.id } })"
                     >待补名单 {{ plan.enrolledCount - plan.registrations }}</el-button
                   >
                   <template v-else>待补名单 {{ plan.enrolledCount - plan.registrations }}</template>
                 </template>
-                <template v-if="plan.mockCount"> · 模拟 {{ plan.mockCount }}</template>
+                <template v-if="plan.mockCount && (!mayOrders || plan.registrations)"> · 模拟 {{ plan.mockCount }}</template>
               </span>
             </div>
           </div>
         </section>
-        <section v-if="mayOrders" class="ops-sheet" :class="{ whole: !can('business:scope:course') }">
+        <section v-if="!analysis && mayOrders" class="ops-sheet queue" :class="{ whole: !can('business:scope:course') }">
           <div class="ops-between">
-            <h2>最新待办</h2>
-            <el-button type="primary" link @click="visit({})">订单跟进</el-button>
+            <h2>待处理事项</h2>
+            <div class="ops-actions">
+              <el-button v-if="sales" type="primary" link @click="router.push('/trade/inquiry?todo=1')">咨询跟进</el-button>
+              <el-button v-if="can('business:scope:visit')" type="primary" link @click="router.push('/trade/visit')">接待日历</el-button>
+            </div>
           </div>
           <div v-if="!data.todos.length" class="ops-empty">暂无待办</div>
           <button
@@ -87,16 +103,16 @@
             :key="o.section + o.id"
             @click="
               visit({
-                section: o.section,
+                section: o.section, kind: o.kind,
                 id: String(o.id),
                 ...(o.status === 'callback' ? { due: '1' } : o.status === 'first_contact' ? { contact: '1' } : { todo: '1' })
               })
             "
           >
             <div>
-              <strong>{{ o.itemName }}</strong
+              <strong>{{ o.contactName }}　{{ o.itemName }}</strong
               ><span
-                >{{ o.payMethod ? states[o.payMethod] : '联系申请' }} ·
+                >{{ o.payMethod ? states[o.payMethod] : o.kind === 'visit' ? '到访预约' : '咨询跟进' }} ·
                 {{ (o.dueTime || o.updateTime).slice(5, 16) }}</span
               >
             </div>
@@ -141,11 +157,21 @@ interface Overview {
     todayRegistrations: number
     todayInquiries: number
     todayMembers: number
+    mockOrders: number
+    contactCount: number
+    scheduleCount: number
+    followedCount: number
+    noPlanCount: number
+    changeCount: number
+    refundCount: number
+    visitCount: number
   }
   plans: Plan[]
-  trend: { date: string; products: number; registrations: number; inquiries: number }[]
+  trend: { date: string; mockOrders: number; products: number; registrations: number; inquiries: number }[]
   todos: {
     section: string
+    contactName: string
+    kind: string
     dueTime?: string
     id: number
     itemName: string
@@ -159,18 +185,33 @@ const allowed = can('dashboard:view'),
   mayOrders = can('business:order:list'),
   mayRoster = can('business:course:schedule:list', 'business:course:schedule:students', 'business:scope:course')
 const router = useRouter()
+const sales = can('business:scope:course') || can('business:scope:product')
+const analysis = ref(!mayOrders)
 const salesOnly = !can('business:scope:course') && can('business:scope:product')
 const shortcuts = [
-  ['开班计划', '/business/schedule', 'business:course:schedule:list'],
-  ['认证课程', '/business/course', 'business:course:list'],
-  ['产品商城', '/business/product', 'business:product:list'],
-  ['订单跟进', '/trade/order', 'business:order:list'],
+  ['学员排班', '/teach/pending', 'business:order:list'],
+  ['到访预约', '/trade/visit', 'business:order:list'],
+  ['咨询跟进', '/trade/inquiry', 'business:order:list'],
+  ['班级管理', '/teach/schedule', 'business:course:schedule:list'],
+  ['课程管理', '/business/course', 'business:course:list'],
+  ['产品展示', '/content/product', 'business:product:list'],
+  ['报名订单', '/business/order', 'business:order:list'],
   ['客户档案', '/trade/customer', 'business:customer:list'],
   ['首页公告', '/content/notice', 'business:content:notice:list']
-].filter((a) => can(a[2]))
+].filter((a) => can(a[2]) && router.resolve(a[1]).matched.some(r => r.path === a[1]))
 const data = ref<Overview>(),
   loading = ref(false),
   failed = ref(false)
+const workload = computed(() => {
+  const t = data.value!.totals
+  return [
+    { title: '待联系', number: t.contactCount, to: '/business/order?contact=1', visible: sales },
+    { title: '待排班', number: t.scheduleCount, to: '/teach/pending', visible: can('business:scope:course') },
+    { title: '调班申请', number: t.changeCount, to: '/business/order?reply=change', visible: can('business:scope:course') },
+    { title: '到访待确认', number: t.visitCount, to: '/trade/visit?status=pending', visible: can('business:scope:visit') },
+    { title: '退款待审', number: t.refundCount, to: '/business/order?pay=refunding', visible: sales }
+  ].filter(item => item.visible)
+})
 const metrics = computed(() => {
   const t = data.value!.totals
   return [
@@ -189,7 +230,9 @@ const metrics = computed(() => {
 })
 const used = (plan: Plan) => Math.min(100, (100 * (plan.mockCount + plan.enrolledCount)) / Math.max(plan.capacity, 1))
 function visit(query: Record<string, string>) {
-  router.push({ path: '/trade/order', query })
+  const { section, kind, ...params } = query
+  const path = section === 'inquiry' ? kind === 'visit' ? '/trade/visit' : '/trade/inquiry' : '/business/order'
+  router.push({ path, query: params })
 }
 async function refresh() {
   if (!allowed || loading.value) return
@@ -213,6 +256,18 @@ onActivated(() => {
 })
 </script>
 <style scoped>
+.queue { order:-1 }
+.scheduling-queues {display:flex;align-items:center;gap:8px 22px;flex-wrap:wrap;margin:-3px 0 15px;padding:0 6px;color:var(--muted);font-size:14px}
+.scheduling-queues button {background:none;border:0;font:inherit;padding:5px 0;color:var(--el-color-primary);cursor:pointer}
+.scheduling-queues b {margin:0 6px;font-variant-numeric:tabular-nums}
+.ops-sheet.work-counts { display:flex; padding:16px 0; margin-bottom:18px; flex-wrap:wrap }
+.work-counts button { flex:1; min-width:126px; padding:3px 22px; text-align:left; background:none; border:0; color:var(--ink); cursor:pointer; font:inherit }
+.work-counts button + button { border-left:1px solid var(--rule) }
+.work-counts span { display:flex; align-items:center; gap:7px; color:var(--muted) }
+.work-counts button:hover span, .work-counts button:hover strong { color:var(--el-color-primary) }
+.work-counts strong { font-size:27px; display:block; font-weight:600 }
+@media(max-width:680px){ .work-counts button { flex-basis:50%; padding:6px 14px } }
+
 .ops-sheet {
   padding: 20px 24px;
 }

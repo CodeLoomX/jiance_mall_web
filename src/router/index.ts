@@ -26,6 +26,15 @@ import Layout from '@/layout/index.vue'
 
 // 公共路由
 export const constantRoutes = [
+  { path: '/business/product', redirect: '/content/product', hidden: true },
+  { path: '/content/contact', redirect: '/trade/contact', hidden: true },
+  { path: '/business/schedule', redirect: '/teach/schedule', hidden: true },
+  { path: '/trade/order', hidden: true, redirect: (to: { query: Record<string, unknown> }) => {
+    const q = to.query
+    if (q.type === 'visit') return '/trade/visit'
+    if (q.section === 'inquiry') return '/trade/inquiry'
+    return q.status === 'pending_schedule' ? '/teach/pending' : '/business/order'
+  } },
   {
     path: '/redirect',
     component: Layout,
@@ -66,7 +75,7 @@ export const constantRoutes = [
         path: '/index',
         component: () => import('@/views/index.vue'),
         name: 'Index',
-        meta: { title: '首页', icon: 'dashboard', affix: true }
+        meta: { title: '运营总览', icon: 'dashboard', affix: true }
       }
     ]
   },
