@@ -8,7 +8,7 @@
         <el-button @click="selectDay(nowBJ().slice(0,10))">今天</el-button>
       </div>
       <div class="ops-actions">
-        <el-checkbox v-if="classes" v-model="showClass"><i class="dot" />开班 {{ count('class') }}</el-checkbox>
+        <el-checkbox v-if="classes" v-model="showClass"><i class="dot" />课程安排 {{ count('class') }}</el-checkbox>
         <el-checkbox v-if="visits" v-model="showVisit"><i class="dot visit" />到访 {{ count('visit') }}</el-checkbox>
         <el-button link icon="Refresh" aria-label="刷新日历" @click="load" />
       </div>
@@ -21,7 +21,7 @@
           :aria-label="day.number ? day.date + '，' + day.items.length + ' 项' : '空白'"
           :class="{ selected: selected === day.date, today: today === day.date }" @click="selectDay(day.date)">
           <b v-if="day.number">{{ day.number }}</b>
-          <span v-for="item in day.items.slice(0,2)" :key="item.kind + item.id" class="entry" :class="item.kind">
+          <span v-for="item in day.items.slice(0,2)" :key="item.kind + item.id + item.eventTime" class="entry" :class="item.kind">
             {{ time(item) }} {{ item.title }}
           </span>
           <small v-if="day.items.length > 2">另 {{ day.items.length - 2 }} 项</small>
@@ -34,13 +34,17 @@
         <div class="ops-between"><h2>{{ Number(selected.slice(5,7)) }} 月 {{ Number(selected.slice(8)) }} 日</h2>
           <span class="ops-muted">{{ chosen.length }} 项</span></div>
         <div v-if="!chosen.length" class="ops-empty">当天暂无安排</div>
-        <button v-for="item in chosen" :key="item.kind + item.id" type="button" class="event"
+        <template v-for="item in chosen" :key="item.kind + item.id + item.eventTime">
+        <button type="button" class="event"
           :disabled="!canOpen(item)" @click="open(item)">
-          <span><i class="dot" :class="item.kind" />{{ time(item) }} · {{ item.kind === 'class' ? '开班' : '到访' }}</span>
+          <span><i class="dot" :class="item.kind" />{{ time(item) }}{{ item.eventEnd ? '–'+item.eventEnd.slice(0,5) : '' }} · {{ item.phase ? phase[item.phase] : '到访' }}</span>
           <strong>{{ item.title }}</strong>
           <small v-if="item.kind === 'class'">{{ item.location }} · {{ item.occupied }} / {{ item.capacity }} 人</small>
           <small v-else>{{ item.status === 'pending' ? '待确认' : states[item.status!] }}</small>
         </button>
+        <el-button v-if="canEdit && item.kind==='class' && item.phase!=='archived'" class="edit-plan"
+          link type="primary" @click="emit('edit',item.id)">{{ item.phase==='unplanned' ? '补课表' : '编辑班级' }}</el-button>
+        </template>
       </div>
     </div>
   </section>
@@ -50,7 +54,10 @@ import { computed, ref, watch } from '@vue/runtime-core'
 import { useRouter } from 'vue-router'
 import { can, nowBJ } from './workspace'
 import { detail, states } from '@/api/business'
+const phase = { first:'开班',lesson:'上课',unplanned:'待补课表',archived:'历史班期' }
 interface Event {
+  phase?: keyof typeof phase
+  eventEnd?: string
   kind: 'class' | 'visit'
   id: number
   title: string
@@ -61,8 +68,8 @@ interface Event {
   occupied?: number
   capacity?: number
 }
-const props = defineProps<{ day?: string }>()
-const emit = defineEmits<{ day: [value: string] }>()
+const props = defineProps<{ day?: string; canEdit?: boolean }>()
+const emit = defineEmits<{ day: [value: string]; edit:[id:number] }>()
 const router = useRouter()
 const classes = can('business:course:schedule:list')
 const visits = can('business:order:list', 'business:scope:visit')
@@ -154,6 +161,7 @@ function open(item: Event) {
 .daily { padding:16px 20px; max-height:610px; overflow:auto; line-height:1.5 }
 .daily .ops-between { margin-bottom:13px }
 .event { width:100%; display:grid; gap:5px; padding:14px 0; overflow-wrap:anywhere }
+.daily .edit-plan {margin:-8px 0 8px}
 .event span { font-size:13px; color:var(--muted) }
 .event:disabled { cursor:default }
 .event:hover:enabled strong { color:var(--el-color-primary) }

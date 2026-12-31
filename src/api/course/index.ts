@@ -136,6 +136,10 @@ export function moveCategory(code: string, direction: 'top' | 'up' | 'down'): Pr
 export function moveCourse(id: number, direction: 'top' | 'up' | 'down'): Promise<AjaxResult> {
   return request({ url: '/admin/course/' + id + '/move', method: 'put', data: { direction } })
 }
+export function roomConflicts(data: Pick<BizCourseSchedule, 'id' | 'location' | 'lessons'>): Promise<AjaxResult<string[]>> {
+  return request({ url: '/admin/course/schedule/conflicts', method: 'post', data })
+}
+
 export function scheduleConflicts(params: {
   id?: number
   date: string

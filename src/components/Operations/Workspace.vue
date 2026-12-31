@@ -29,7 +29,7 @@
         <table class="ops-table">
           <thead>
             <tr>
-              <th v-for="(head, i) in columns" :key="head" :style="{ width: widths?.[i] }">{{ head }}</th>
+              <th v-for="(head, i) in columns" :key="head" :class="{ 'ops-money': head === amountColumn }" :style="{ width: widths?.[i] }">{{ head }}</th>
               <th class="ops-last" :style="{ width: sorting ? '168px' : actionWidth }">
                 {{ sorting ? '调整顺序' : '操作' }}
               </th>
@@ -62,6 +62,7 @@ defineProps<{
   title: string
   columns: string[]
   widths?: string[]
+  amountColumn?: string
   actionWidth?: string
   total: number
   loading: boolean

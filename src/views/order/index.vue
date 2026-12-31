@@ -4,6 +4,7 @@
       :title="title"
       :columns="columns"
       :widths="widths"
+      amount-column="订单金额"
       action-width="116px"
       v-model:page="page"
       v-model:size="size"
@@ -50,9 +51,6 @@
         <el-select v-if="orders && !pending" v-model="query.pay" clearable placeholder="支付状态" @change="search">
           <el-option v-for="key in ['unrecorded', 'paid', 'refunding', 'refunded', 'voided']" :key="key" :label="states[key]" :value="key" />
         </el-select>
-        <el-select v-if="orders" v-model="query.method" clearable placeholder="订单渠道" @change="search">
-          <el-option v-for="key in ['offline', 'mock']" :key="key" :label="states[key]" :value="key" />
-        </el-select>
         <el-select v-if="pending" v-model="query.preference" placeholder="上课偏好" clearable @change="search">
           <el-option v-for="time in ['工作日','周末','晚间','时间灵活']" :key="time" :value="time" :label="time" />
         </el-select>
@@ -62,7 +60,10 @@
         </el-select>
         <el-checkbox v-if="pending" v-model="query.contact" true-value="1" false-value="" @change="search">待联系</el-checkbox>
         <el-button v-if="!visiting" text @click="more = !more">{{ more ? '收起' : '更多筛选' + (moreCount ? '（' + moreCount + '）' : '') }}</el-button>
-        <template v-if="more || visiting">
+        <div v-if="more || visiting" :class="visiting ? 'visit-filters' : 'advanced-filters'">
+          <el-select v-if="orders" v-model="query.method" clearable placeholder="订单渠道" @change="search">
+            <el-option v-for="key in ['offline', 'mock']" :key="key" :label="states[key]" :value="key" />
+          </el-select>
           <el-select v-if="orders && !pending" v-model="query.reply" placeholder="学员反馈" clearable @change="search">
             <el-option v-for="(label,value) in replyLabels" :key="value" :label="label" :value="value" />
           </el-select>
@@ -73,7 +74,7 @@
           <el-checkbox v-if="!visiting" v-model="query.due" true-value="1" false-value="" @change="search">回访到期</el-checkbox>
           <el-checkbox v-model="query.unlinked" true-value="1" false-value="" @change="search">未关联客户</el-checkbox>
           <el-checkbox v-if="orders && !pending" v-model="query.historical" true-value="1" false-value="" @change="search">历史补录</el-checkbox>
-        </template>
+        </div>
       </template>
       <tr v-for="item in rows" :key="item.id">
         <template v-if="pending">
@@ -98,9 +99,11 @@
           <td v-if="!visiting" data-label="客户姓名" :title="item.name">{{ item.name }}</td>
           <td data-label="联系电话">{{ item.phone }}</td>
           <template v-if="orders">
-            <td data-label="订单金额">{{ orderAmount(item) }}</td>
+            <td class="ops-money" data-label="订单金额" :title="orderAmount(item)">{{ orderAmount(item) }}</td>
             <td data-label="支付渠道" :class="{ simulation: item.payMethod === 'mock' }">{{ item.historical ? '历史补录' : states[item.payMethod] }}</td>
-            <td data-label="支付状态">{{ states[item.payStatus] }}</td>
+            <td data-label="支付状态">
+              <span :class="{ received: item.payStatus === 'paid', late: item.payStatus === 'refunding' }">{{ states[item.payStatus] }}</span>
+            </td>
             <td data-label="履约状态" :class="{ late: item.reply === 'change' && item.payStatus === 'paid' }">
               {{ item.orderStatus === 'scheduled' && item.payStatus === 'paid' && item.reply ? replyLabels[item.reply] || states[item.orderStatus] : states[item.orderStatus] }}
             </td>
@@ -459,7 +462,7 @@ const headers = pending
     ? [['来访人',''], ['联系电话','15%'], ['接待日期','17%'], ['预约状态','13%'], ['经办人','13%'], ['申请时间','17%']]
     : path === '/trade/inquiry'
       ? [['咨询项目',''], ['客户姓名','11%'], ['联系电话','13%'], ['咨询类型','10%'], ['跟进状态','10%'], ['经办人','10%'], ['下次回访','12%'], ['申请时间','16%']]
-      : [['项目名称',''], ['客户姓名','7.5%'], ['联系电话','11%'], ['订单金额','7.5%'], ['支付渠道','7.5%'], ['支付状态','7%'], ['履约状态','9%'], ['联系进度','7.5%'], ['订单编号','8.5%'], ['订单时间','10%']]
+      : [['项目名称',''], ['客户姓名','7%'], ['联系电话','10%'], ['订单金额','9%'], ['支付渠道','7.5%'], ['支付状态','7%'], ['履约状态','9%'], ['联系进度','7.5%'], ['订单编号','8.5%'], ['订单时间','10%']]
 const columns = headers.map(([label]) => label)
 const widths = headers.map(([,width]) => width)
 const agenda = ref<InstanceType<typeof AgendaCalendar>>()
@@ -537,7 +540,7 @@ const { query, open, beginEdit, rows, page, size, total, loading, busy, failed, 
 const { reloadItems, itemKey, itemOptions, selectedItem } = useTradeItems(query)
 const moreCount = computed(
   () =>
-    [query.value.reply, query.value.actor, query.value.due, query.value.historical, query.value.unlinked, dates.value?.[0], !pending && query.value.contact].filter(Boolean)
+    [query.value.method, query.value.reply, query.value.actor, query.value.due, query.value.historical, query.value.unlinked, dates.value?.[0], !pending && query.value.contact].filter(Boolean)
       .length
 )
 const statusOptions = computed(() => {
@@ -719,7 +722,7 @@ function applyLink() {
     todo: q.todo === '1' ? '1' : undefined
   }
   if (!orders.value && q.status === 'pending') query.value.status = 'pending'
-  more.value = q.due === '1' || q.contact === '1' || !!query.value.reply
+  more.value = q.due === '1' || q.contact === '1' || !!query.value.reply || !!query.value.method
   if (q.due === '1') query.value.due = '1'
   page.value = 1
   if (n(q.id) && can(prefix + 'query')) show(Number(q.id))
@@ -773,6 +776,9 @@ onUnmounted(() => clearInterval(timer))
 .mock-notice { margin: 12px 0; padding: 10px 14px; font-size: 14px; color: #874806; background: #fff7e7; border-radius: 6px; }
 .full-order-no { font: 13px/1.6 ui-monospace, Consolas, monospace; user-select: all; }
 @media (max-width: 470px) { .full-order-no { grid-column: 1/-1; margin-top: -8px; } }
+.trade-page .received { color: #137052; }
+:global(html.dark .trade-page .received) { color: #52c798; }
+.trade-page td:last-child .el-button + .el-button { margin-left: 8px; }
 .order-number { color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums }
 @container (min-width: 981px) {
   .trade-page :deep(.ops-table th), .trade-page :deep(.ops-table td) {
@@ -783,6 +789,8 @@ onUnmounted(() => clearInterval(timer))
   }
   .trade-page :deep(.ops-table th:first-child), .trade-page :deep(.ops-table td:first-child) { padding-left: 16px }
   .trade-page :deep(.ops-table th:last-child), .trade-page :deep(.ops-table td:last-child) { padding-right: 16px }
+  .trade-page :deep(.ops-table .ops-money) { padding-right: 18px; }
+  .trade-page :deep(.ops-table td:first-child) { white-space: normal; }
   .trade-page :deep(.el-checkbox__label) { overflow: hidden; text-overflow: ellipsis }
   .trade-page :deep(td .el-checkbox) { max-width: 100% }
 }
@@ -797,8 +805,23 @@ onUnmounted(() => clearInterval(timer))
   .ops-filters > .order-keyword ~ .el-select:not(.ops-wide) { width: 114px; }
   .ops-filters > .order-keyword ~ .ops-wide { width: 166px; }
 }
-.ops-filters > .actor {
-  width: 134px;
+.visit-filters { display: contents; }
+.advanced-filters {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  order: 1;
+  width: 100%;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+.advanced-filters .el-select, .ops-filters .actor { width: 136px; }
+.ops-filters .el-range-editor.el-input__wrapper { width: min(280px, 100%); flex: none; }
+.advanced-filters .el-checkbox { margin-right: 4px; }
+@media (max-width: 700px) {
+  .advanced-filters .el-select, .ops-filters .actor { flex: 1 1 130px; min-width: 0; }
+  .ops-filters .el-range-editor.el-input__wrapper { width: 100%; }
 }
 .section-head {
   display: flex;

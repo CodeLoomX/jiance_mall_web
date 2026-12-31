@@ -3,7 +3,7 @@
     <Workspace
       title="班级管理"
       :columns="['班级名称', '对应课程', '开班时间', '上课地点', '已占 / 名额', '模拟人数', '排班状态']"
-      :widths="['', '14%', '15%', '14%', '9%', '8%', '10%']"
+      :widths="['', '14%', '14%', '16%', '8%', '7%', '9%']"
       action-width="164px"
       v-model:page="page"
       v-model:size="size"
@@ -16,7 +16,7 @@
       @reset="clearFilters"
     >
       <template v-if="calendar" #calendar>
-        <AgendaCalendar ref="agenda" :day="String(route.query.day || '')" @day="setCalendar(true, $event)" />
+        <AgendaCalendar ref="agenda" :can-edit="editable" @edit="edit({id:$event})" :day="String(route.query.day || '')" @day="setCalendar(true, $event)" />
       </template>
       <template #actions>
         <el-radio-group :model-value="calendar" @change="setCalendar(Boolean($event))">
@@ -28,7 +28,7 @@
         <el-button v-if="mayArchive && can(permission + 'add')" @click="edit(undefined, false, true)"
           >补建历史班期</el-button
         >
-        <el-button v-if="can(permission + 'add')" type="primary" icon="Plus" @click="edit()">新建班级</el-button>
+        <el-button v-if="can(permission + 'add')" type="primary" icon="Plus" @click="edit()">{{ calendar && route.query.day && String(route.query.day) >= nowBJ().slice(0,10) ? '按所选日建班' : '新建班级' }}</el-button>
       </template>
       <template #filters>
         <el-input
@@ -186,6 +186,8 @@
     <EditorPanel
       v-model="open"
       :value="form"
+      :width="form.historical ? 610 : 1060"
+      :save-label="form.historical ? '保存' : '保存班级'"
       :busy="busy"
       :title="
         form.historical
@@ -200,74 +202,83 @@
       "
       @save="submit"
     >
-      <el-form-item v-if="!form.historical && !form.id" label="班级类型">
-        <el-radio-group v-model="form.mixed" @change="form.courseId = undefined">
-          <el-radio :value="false">单课班级</el-radio>
-          <el-radio :value="true">跨课合班</el-radio>
-        </el-radio-group>
-      </el-form-item>
-      <el-form-item v-if="!form.mixed" :label="form.historical ? '原课程' : '对应课程'" required>
-        <el-select v-model="form.courseId" placeholder="请选择课程" filterable :disabled="!!form.id">
-          <el-option
-            v-for="c in courses"
-            :key="c.id"
-            :label="c.name + (c.status === '0' ? '（已下架）' : '')"
-            :value="c.id!"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="班级名称" required
-        ><el-input v-model="form.scheduleName" clearable maxlength="100"
-      /></el-form-item>
-      <div class="ops-grid">
-        <el-form-item required label="开班日期">
-          <el-date-picker
-            v-model="form.startDate"
-            :editable="false"
-            :disabled-date="form.historical ? futureDay : pastDay"
-            type="date"
-            value-format="YYYY-MM-DD"
-            placeholder="选择日期"
-          />
-        </el-form-item>
-        <el-form-item :required="!form.historical || form.startDate === nowBJ().slice(0, 10)" label="开班时刻">
-          <el-time-picker
-            v-model="form.startTime"
-            :default-value="new Date(2000, 0, 1, 9)"
-            :editable="false"
-            format="HH:mm"
-            value-format="HH:mm:ss"
-            placeholder="选择时间"
-          />
-        </el-form-item>
+      <div :class="{ 'plan-layout': !form.historical }">
+        <section class="class-fields">
+          <h2 v-if="!form.historical">班级信息</h2>
+          <el-form-item v-if="!form.historical && !form.id" label="班级类型">
+            <el-radio-group v-model="form.mixed" @change="form.courseId = undefined">
+              <el-radio :value="false">单课班级</el-radio>
+              <el-radio :value="true">跨课合班</el-radio>
+            </el-radio-group>
+          </el-form-item>
+          <el-form-item v-if="!form.mixed" :label="form.historical ? '原课程' : '对应课程'" required>
+            <el-select v-model="form.courseId" placeholder="请选择课程" filterable :disabled="!!form.id">
+              <el-option
+                v-for="c in courses"
+                :key="c.id"
+                :label="c.name + (c.status === '0' ? '（已下架）' : '')"
+                :value="c.id!"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="班级名称" required
+            ><el-input v-model="form.scheduleName" clearable maxlength="100"
+          /></el-form-item>
+          <div v-if="form.historical" class="ops-grid">
+            <el-form-item required label="开班日期">
+              <el-date-picker
+                v-model="form.startDate"
+                :editable="false"
+                :disabled-date="futureDay"
+                type="date"
+                value-format="YYYY-MM-DD"
+                placeholder="选择日期"
+              />
+            </el-form-item>
+            <el-form-item :required="!form.historical || form.startDate === nowBJ().slice(0, 10)" label="开班时刻">
+              <el-time-picker
+                v-model="form.startTime"
+                :default-value="new Date(2000, 0, 1, 9)"
+                :editable="false"
+                format="HH:mm"
+                value-format="HH:mm:ss"
+                placeholder="选择时间"
+              />
+            </el-form-item>
+          </div>
+          <el-form-item label="上课地点" required
+            ><el-input v-model="form.location" maxlength="150" clearable
+          /></el-form-item>
+          <div>
+            <el-form-item
+              :label="
+                (form.historical ? '原班期名额' : '计划名额') +
+                (form.enrolledCount ? '（已占 ' + form.enrolledCount + ' 人）' : '')
+              "
+              required
+            >
+              <el-input-number
+                v-model="form.capacity"
+                :min="Math.max(1, form.enrolledCount || 0)"
+                :precision="0"
+                controls-position="right"
+              />
+            </el-form-item>
+            <div v-if="!form.historical" class="ops-between enrollment">
+              <label for="open-class">允许分配学员</label>
+              <el-switch id="open-class" v-model="form.enrollmentOpen" />
+            </div>
+            <p v-if="!form.historical && !form.enrollmentOpen" class="plan-tip">暂停分配新学员，已分配的名单保留。</p>
+            <p v-if="!form.historical && form.unavailableReason?.includes('待补全')" class="plan-tip">已按原开班信息预排，请核对上课日期和时段后保存。</p>
+            <p v-if="!form.historical && form.enrolledCount" class="plan-tip">已有 {{ form.enrolledCount }} 人占位，保存时间或地点变更后，已报名学员需重新确认。</p>
+          </div>
+        </section>
+        <LessonEditor v-if="!form.historical" v-model="form.lessons" :date="form.startDate"
+          :existing="!!form.id" :template="copyLessons" :min-days="minDays" />
       </div>
-      <el-form-item label="上课地点" required
-        ><el-input v-model="form.location" maxlength="150" clearable
-      /></el-form-item>
-      <div class="ops-grid">
-        <el-form-item
-          :label="
-            (form.historical ? '原班期名额' : '计划名额') +
-            (form.enrolledCount ? '（已占 ' + form.enrolledCount + ' 人）' : '')
-          "
-          required
-        >
-          <el-input-number
-            v-model="form.capacity"
-            :min="Math.max(1, form.enrolledCount || 0)"
-            :precision="0"
-            controls-position="right"
-          />
-        </el-form-item>
-        <el-form-item v-if="!form.historical" label="允许分配学员">
-          <el-radio-group v-model="form.enrollmentOpen">
-            <el-radio :value="false">关闭</el-radio>
-            <el-radio :value="true">允许</el-radio>
-          </el-radio-group>
-        </el-form-item>
-      </div>
-      <LessonEditor v-if="!form.historical" v-model="form.lessons" :date="form.startDate" :time="form.startTime"
-        :existing="!!form.id" :min-days="minDays" />
+      <template v-if="!form.historical && form.lessons.length" #footer>
+        <span class="save-count">{{ dates(form.lessons).length }} 天 · {{ form.lessons.length }} 个时段</span>
+      </template>
     </EditorPanel>
   </div>
 </template>
@@ -283,9 +294,11 @@ import {
   addSchedule,
   updateSchedule,
   scheduleConflicts,
+  roomConflicts,
   delSchedule
 } from '@/api/course'
 import type { Lesson, BizCourse, BizCourseSchedule, ScheduleQueryParams, ScheduleStudentVO } from '@/types/api/course'
+import { dates, ordered, suggested, validate } from './planner'
 import LessonEditor from './LessonEditor.vue'
 import AgendaCalendar from '@/components/Operations/AgendaCalendar.vue'
 import AssignStudents from '../order/AssignStudents.vue'
@@ -293,7 +306,7 @@ import ManualOrder from '../order/ManualOrder.vue'
 import Workspace from '@/components/Operations/Workspace.vue'
 import EditorPanel from '@/components/Operations/EditorPanel.vue'
 
-import { can, confirmAction, invalid, useWorkspace, nowBJ, pastDay } from '@/components/Operations/workspace'
+import { can, confirmAction, invalid, useWorkspace, nowBJ } from '@/components/Operations/workspace'
 const students = ref<ScheduleStudentVO[]>([])
 const displayOrder=(value: string)=>value.length>20 ? value.slice(0,6)+'…'+value.slice(-9) : value
 const rosterOpen = ref(false)
@@ -435,49 +448,60 @@ const blank = (): BizCourseSchedule & { lessons: Lesson[] } => ({
 })
 type PlanForm = Omit<BizCourseSchedule, 'capacity'> & { capacity?: number; lessons: Lesson[] }
 const form = ref<PlanForm>(blank())
+const copyLessons = ref<Lesson[]>([])
 const minDays = computed(()=>courses.value.find(x=>x.id===form.value.courseId)?.trainingDays || 1)
-async function edit(row?: BizCourseSchedule, copy = false, historical = false) {
+async function edit(row?: Pick<BizCourseSchedule, 'id'>, copy = false, historical = false) {
   const current = beginEdit()
   const f = row ? (await getSchedule(row.id!)).data : undefined
   courses.value = (await listCourseOptions()).data || []
   if (!current() || (row && !f)) return
   copying.value = copy
+  copyLessons.value = copy ? f?.lessons || [] : []
   if (f) {
     form.value = copy
-      ? { ...blank(), courseId: f.courseId, location: f.location, capacity: f.capacity }
+      ? { ...blank(), courseId: f.courseId, mixed: !f.courseId, location: f.location, capacity: f.capacity, startTime: f.startTime }
       : { ...f, lessons:f.lessons || [], mixed: !f.courseId, historical: isArchived(f) }
-  } else form.value = { ...blank(), historical, enrollmentOpen: !historical }
+  } else {
+    const picked = String(route.query.day || '')
+    const startDate = !historical && calendar.value && /^\d{4}-\d{2}-\d{2}$/.test(picked) && picked>=nowBJ().slice(0,10) ? picked : ''
+    form.value = { ...blank(), startDate, historical, enrollmentOpen: !historical }
+  }
   if (historical) form.value.capacity = undefined
+  if (!form.value.historical && form.value.startDate && !form.value.lessons.length) {
+    form.value.lessons = suggested(form.value.startDate, form.value.startTime, minDays.value)
+  }
   open.value = true
 }
 async function submit() {
   const f = { ...form.value, location: form.value.location.trim() }
   if (!f.mixed && !f.courseId) return invalid('请选择课程')
   if (!f.scheduleName.trim()) return invalid('请填写班级名称')
+  if (!f.historical) {
+    if (!f.lessons.length) return invalid('请在上课计划中选择日期并核对时段')
+    f.lessons=ordered(f.lessons).map(l=>({...l}))
+    const error=validate(f.lessons,minDays.value)
+    if (error) return invalid(error)
+    f.startDate=f.lessons[0].date
+    f.startTime=f.lessons[0].start+':00'
+  }
   if (!f.startDate) return invalid('请选择开班日期')
   const start = f.startDate + ' ' + (f.startTime || '23:59:59')
   if (f.historical) {
     if (start > nowBJ() || (!f.startTime && f.startDate === nowBJ().slice(0, 10)))
       return invalid('请选择已经开班的日期，今天开班需填写实际时刻')
   } else {
-    if (!f.startTime) return invalid('请选择开班时刻')
-    if (!f.lessons.length || new Set(f.lessons.map(l=>l.date)).size<minDays.value)
-      return invalid('请生成至少 '+minDays.value+' 个上课日的课表')
-    for(const [i,l] of f.lessons.entries()) {
-      const previous=f.lessons[i-1]
-      if(!l.date || !l.start || !l.end || l.end<=l.start) return invalid('请核对第 '+(i+1)+' 个时段的日期和起止时间')
-      if(previous && l.date+l.start<previous.date+previous.end) return invalid('第 '+(i+1)+' 个时段与前一课重叠或顺序不对')
-    }
     if (!f.id && start <= nowBJ()) return invalid('请选择未来的开班时间')
   }
   if (!f.location) return invalid('请填写上课地点')
   if (!f.capacity) return invalid('请填写班期名额')
   if (f.capacity < (f.enrolledCount || 0)) return invalid('名额不能低于已占人数')
   return run(async () => {
-    const others = (await scheduleConflicts({ id: f.id, date: f.startDate, location: f.location })).data || []
+    const others = (await (f.historical
+      ? scheduleConflicts({ id: f.id, date: f.startDate, location: f.location })
+      : roomConflicts({ id: f.id, location:f.location, lessons:f.lessons }))).data || []
     if (
       others.length &&
-      !(await confirmAction('当天该地点已有班期“' + others.join('、') + '”，确认时间不冲突吗？', '继续保存'))
+      !(await confirmAction('同地点已有安排，请核对教室和时间。' + others.slice(0,4).join('、') + (others.length>4 ? '等 '+others.length+' 项' : ''), '继续保存'))
     )
       return false
     const { id, version, courseId, scheduleName, startDate, startTime, enrollmentOpen, location } = f
@@ -509,14 +533,43 @@ function drop(row: BizCourseSchedule) {
 }
 </script>
 <style scoped>
+.plan-layout {display:grid;grid-template-columns:minmax(270px, .61fr) minmax(0,1fr);gap:24px}
+.class-fields {min-width:0}
+.plan-layout .class-fields {padding-right:24px;border-right:1px solid var(--rule)}
+.class-fields h2 {min-height:36px;display:flex;align-items:center;margin:0 0 16px}
+.class-fields :deep(.el-input-number) {width:100%}
+.enrollment {font-size:14px;padding-top:10px;border-top:1px solid var(--rule)}
+.class-fields .plan-tip {font-size:13px;color:var(--muted);line-height:1.7;margin-top:10px}
+.save-count {order:-1;margin-right:auto;font-size:13px;color:var(--muted)}
+@media(max-width:860px){
+  .plan-layout {grid-template-columns:minmax(0,1fr);gap:18px}
+  .plan-layout .class-fields {border:0;border-bottom:1px solid var(--rule);padding:0 0 14px}
+}
+@media(max-width:400px){.save-count{display:none}}
+
 @container (min-width: 981px) {
-  .plan-cell { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .plan-cell { text-wrap: balance; }
+  .class-page :deep(.ops-table th:not(:first-child)),
+  .class-page :deep(.ops-table td:not(:first-child)) { padding-left: 6px; }
+  .plan-cell[data-label="开班时间"] { font-variant-numeric: tabular-nums; }
   .class-page :deep(.ops-table td:last-child .ops-actions) { flex-wrap: nowrap; gap: 10px; }
-  .class-page :deep(.ops-table td:last-child) { padding-right: 14px; }
+  .class-page :deep(.ops-table td:last-child) { padding-right: 16px; }
 }
 @container (min-width: 981px) and (max-width: 1120px) {
   .class-page :deep(.ops-table th), .class-page :deep(.ops-table td) { font-size: 13px; padding-inline: 6px; }
+  .class-page :deep(.ops-table th:nth-child(6)) { width: 78px !important; }
+  .class-page :deep(.ops-table th:nth-child(7)) { width: 100px !important; }
   .class-page :deep(.ops-table th:first-child), .class-page :deep(.ops-table td:first-child) { padding-left: 13px; }
+}
+@media (max-width: 600px) {
+  .class-page :deep(.ops-header .ops-actions) {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .class-page :deep(.ops-header .el-radio-group) { flex-wrap: nowrap; }
+  .class-page :deep(.ops-header .el-radio-button) { flex: 1; }
+  .class-page :deep(.ops-header .el-radio-button__inner) { width: 100%; justify-content: center; }
 }
 .roster {
   width: 100%;

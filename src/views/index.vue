@@ -4,8 +4,8 @@
       <h1>{{ allowed ? '运营总览' : title }}</h1>
       <div v-if="allowed" class="ops-actions">
         <el-radio-group v-if="mayOrders" v-model="analysis">
-          <el-radio-button :value="false">当前待办</el-radio-button>
           <el-radio-button :value="true">经营分析</el-radio-button>
+          <el-radio-button :value="false">当前待办</el-radio-button>
         </el-radio-group>
         <el-button :loading="loading" aria-label="刷新" icon="Refresh" @click="refresh" />
       </div>
@@ -33,13 +33,11 @@
         <button @click="router.push('/teach/pending?queue=followed')">已联系待分班 <b>{{ data.totals.followedCount }}</b> ›</button>
         <button @click="router.push('/teach/pending?queue=noPlan')">暂无可用班级 <b>{{ data.totals.noPlanCount }}</b> ›</button>
       </div>
-      <section v-if="analysis" class="metrics ops-sheet">
-        <div v-for="item in metrics" :key="item.label">
-          <span>{{ item.label }}</span>
-          <strong>{{ item.number }}</strong>
-          <span>{{ item.summary || '今日 ' + item.today }}</span>
-        </div>
-      </section>
+      <RevenuePanel v-if="analysis && sales" :totals="data.totals" />
+      <div class="ops-between activity-heading" v-if="analysis">
+        <h2>近期业务</h2>
+        <span>累计实收 {{ money(data.totals.incomeFen) }} · 今日有效实收 {{ money(data.totals.todayIncomeFen) }} · 累计咨询 {{ data.totals.inquiries }}</span>
+      </div>
       <div class="row">
         <ActivityCharts v-if="analysis" :trend="data.trend" :totals="data.totals" :sales-only="salesOnly" />
         <section v-if="(!analysis || !mayOrders) && can('business:scope:course')" class="ops-sheet" :class="{ whole: !mayOrders }">
@@ -124,10 +122,11 @@
   </main>
 </template>
 <script setup lang="ts" name="Index">
-import { computed, ref, onMounted, onActivated, onDeactivated } from '@vue/runtime-core'
+import { computed, watch, ref, onMounted, onActivated, onDeactivated } from '@vue/runtime-core'
 import { useRouter } from 'vue-router'
 import { can } from '@/components/Operations/workspace'
 import { detail, money, states } from '@/api/business'
+import RevenuePanel from './dashboard/RevenuePanel.vue'
 import ActivityCharts from './dashboard/ActivityCharts.vue'
 interface Plan {
   id: number
@@ -186,7 +185,8 @@ const allowed = can('dashboard:view'),
   mayRoster = can('business:course:schedule:list', 'business:course:schedule:students', 'business:scope:course')
 const router = useRouter()
 const sales = can('business:scope:course') || can('business:scope:product')
-const analysis = ref(!mayOrders)
+const analysis = ref(!mayOrders || (sales && sessionStorage.getItem('jiance.overview') !== 'tasks'))
+watch(analysis, value => sessionStorage.setItem('jiance.overview', value ? 'charts' : 'tasks'))
 const salesOnly = !can('business:scope:course') && can('business:scope:product')
 const shortcuts = [
   ['学员排班', '/teach/pending', 'business:order:list'],
@@ -211,22 +211,6 @@ const workload = computed(() => {
     { title: '到访待确认', number: t.visitCount, to: '/trade/visit?status=pending', visible: can('business:scope:visit') },
     { title: '退款待审', number: t.refundCount, to: '/business/order?pay=refunding', visible: sales }
   ].filter(item => item.visible)
-})
-const metrics = computed(() => {
-  const t = data.value!.totals
-  return [
-    { label: '累计实收', number: money(t.incomeFen), today: money(t.todayIncomeFen) },
-    salesOnly
-      ? { label: '商品成交', number: t.products, today: t.todayProducts }
-      : { label: '课程报名', number: t.registrations, today: t.todayRegistrations },
-    { label: '咨询意向', number: t.inquiries, today: t.todayInquiries },
-    {
-      label: '客户总数',
-      number: t.customers,
-      today: t.todayCustomers,
-      summary: '微信 ' + t.members + ' · 线下 ' + t.offlineCustomers
-    }
-  ]
 })
 const used = (plan: Plan) => Math.min(100, (100 * (plan.mockCount + plan.enrolledCount)) / Math.max(plan.capacity, 1))
 function visit(query: Record<string, string>) {
@@ -265,11 +249,11 @@ onActivated(() => {
 .work-counts button + button { border-left:1px solid var(--rule) }
 .work-counts span { display:flex; align-items:center; gap:7px; color:var(--muted) }
 .work-counts button:hover span, .work-counts button:hover strong { color:var(--el-color-primary) }
-.work-counts strong { font-size:27px; display:block; font-weight:600 }
+.work-counts strong { font-size:26px; display:block; font-weight:600 }
 @media(max-width:680px){ .work-counts button { flex-basis:50%; padding:6px 14px } }
 
 .ops-sheet {
-  padding: 20px 24px;
+  padding: var(--ops-inset);
 }
 .ops-sheet > h2 {
   margin-bottom: 12px;
@@ -277,37 +261,13 @@ onActivated(() => {
 .row {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  gap: 18px;
+  gap: 16px;
 }
 .whole {
   grid-column: 1/-1;
 }
-.metrics {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin-bottom: 18px;
-  padding: 22px 0;
-}
-.metrics > div {
-  display: grid;
-  gap: 5px;
-  padding: 0 clamp(18px, 2vw, 32px);
-  color: var(--muted);
-}
-.metrics > div + div {
-  border-left: 1px solid var(--rule);
-}
-.metrics strong {
-  color: var(--ink);
-  font-size: clamp(22px, 2.1vw, 32px);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
-}
-.metrics > div:first-child strong {
-  color: var(--el-color-primary);
-}
-.metrics span:last-child,
+.activity-heading {color:var(--muted);font-size:13px;margin:24px 0 10px}
+.activity-heading h2{color:var(--ink)}
 .todo div span,
 .plan-meta {
   font-size: 13px;
@@ -376,15 +336,9 @@ onActivated(() => {
   .row {
     grid-template-columns: 1fr;
   }
-  .ops-sheet:not(.metrics) {
+  .ops-sheet {
     padding: 16px;
   }
-  .metrics {
-    grid-template-columns: 1.3fr 1fr;
-    gap: 18px 0;
-  }
-  .metrics > div:nth-child(3) {
-    border-left: 0;
-  }
+
 }
 </style>

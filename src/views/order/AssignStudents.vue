@@ -1,7 +1,7 @@
 <template>
-  <el-dialog v-model="open" append-to-body destroy-on-close :width="plan ? 'min(1080px, 96vw)' : 'min(930px, 96vw)'"
+  <el-dialog class="ops assign-dialog" v-model="open" append-to-body destroy-on-close :width="plan ? 'min(1080px, 96vw)' : 'min(930px, 96vw)'"
     :title="plan ? '分配学员' : order?.scheduleId ? '调整班级' : '分配班级'" :close-on-click-modal="false" @closed="reset">
-    <dl class="summary">
+    <dl class="summary" :class="{ individual: order && batch.length < 2 && (order.preference || order.journey?.preference) }">
       <template v-if="plan">
         <div><dt>班级名称</dt><dd>{{ plan.scheduleName }}</dd></div>
         <div><dt>开班时间</dt><dd>{{ time(plan) }}</dd></div>
@@ -13,9 +13,9 @@
         <div v-else><dt>学员姓名</dt><dd>{{ order.name }}</dd></div>
         <div v-if="batch.length > 1" class="names"><dt>学员名单</dt><dd>{{ batchNames }}</dd></div>
         <div v-else><dt>联系电话</dt><dd>{{ order.phone }}</dd></div>
-        <div v-if="order.scheduleId"><dt>原班级</dt><dd>{{ order.current?.scheduleName || order.scheduleName }}</dd></div>
         <div v-if="batch.length < 2 && (order.preference || order.journey?.preference)"><dt>报名时段偏好</dt><dd>{{ order.preference || order.journey?.preference }}</dd></div>
-        <div v-if="batch.length < 2 && order.buyerRemark"><dt>报名备注</dt><dd>{{ order.buyerRemark }}</dd></div>
+        <div v-if="order.scheduleId"><dt>原班级</dt><dd>{{ order.current?.scheduleName || order.scheduleName }}</dd></div>
+        <div v-if="batch.length < 2 && order.buyerRemark" class="remark"><dt>报名备注</dt><dd>{{ order.buyerRemark }}</dd></div>
         <div v-if="order.journey?.reason" class="change-reason"><dt>本次调整原因</dt><dd>{{ order.journey.reason }}</dd></div>
       </template>
     </dl>
@@ -54,14 +54,16 @@
     <el-pagination v-if="total > size" layout="total, prev, pager, next" :page-size="size" :total="total"
       v-model:current-page="page" @current-change="load" />
     <template #footer>
-      <div v-if="plan || mockSeats" class="seat-count">
-        <span v-if="plan">剩余 {{ remaining(plan) }} 个名额，已选 {{ selected.length }} 人</span>
-        <span v-if="mockSeats" class="simulation">含 {{ mockSeats }} 名模拟学员，占用 {{ mockSeats }} 个名额</span>
+      <div class="assignment-actions">
+        <div v-if="plan || mockSeats" class="seat-count">
+          <span v-if="plan">剩余 {{ remaining(plan) }} 个名额，已选 {{ selected.length }} 人</span>
+          <span v-if="mockSeats" class="simulation">含 {{ mockSeats }} 名模拟学员，占用 {{ mockSeats }} 个名额</span>
+        </div>
+        <el-button :disabled="saving" @click="open = false">取消</el-button>
+        <el-button type="primary" :loading="saving" :disabled="loading || (plan ? !selected.length : !choice)" @click="save">
+          {{ order?.scheduleId ? '确认调班' : '确认分配' }}
+        </el-button>
       </div>
-      <el-button :disabled="saving" @click="open = false">取消</el-button>
-      <el-button type="primary" :loading="saving" :disabled="loading || (plan ? !selected.length : !choice)" @click="save">
-        {{ order?.scheduleId ? '确认调班' : '确认分配' }}
-      </el-button>
     </template>
   </el-dialog>
 </template>
@@ -162,27 +164,38 @@ defineExpose({ start })
 </script>
 
 <style scoped>
+:global(.assign-dialog.el-dialog) { padding: 20px 24px; border-radius: 10px; }
+:global(.assign-dialog .el-dialog__title) { font-size: 18px; font-weight: 600; color: var(--ink); }
+:global(.assign-dialog .el-dialog__headerbtn) { top: 8px; right: 8px; }
 .summary {
   display: grid;
   grid-template-columns: 1.1fr 1fr 1.2fr;
-  gap: 14px 24px;
-  margin: 4px 0 20px;
-  line-height: 1.55;
+  gap: 12px 20px;
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  background: var(--el-fill-color-light);
+  border-radius: 8px;
+  line-height: 22px;
   overflow-wrap: anywhere;
 }
-.summary dt { color: var(--el-text-color-secondary); font-size: 13px; }
-.summary dd { margin: 5px 0 0; color: var(--el-text-color-primary); max-height: 90px; overflow: auto; }
+@media (min-width: 761px) {
+  .summary.individual { grid-template-columns: 1.6fr 1fr 1.1fr 1fr; }
+}
+.summary .remark { grid-column: span 2; }
+.summary dt { color: var(--muted); font-size: var(--ops-caption); }
+.summary dd { margin: 4px 0 0; color: var(--ink); font-size: var(--ops-body); max-height: 90px; overflow: auto; }
 .summary .change-reason { grid-column: 1/-1; padding: 10px 14px; border-radius: 6px; background: var(--el-color-warning-light-9); }
 .summary .change-reason dt { color: #a2590a; }
-.seat-count { display: flex; flex-wrap: wrap; gap: 0 12px; float: left; line-height: 32px; color: var(--el-text-color-regular); }
-.simulation { color: #985309; font-weight: 600; }
+.assignment-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.seat-count { display: flex; flex-wrap: wrap; gap: 0 12px; margin-right: auto; font-size: var(--ops-body); color: var(--muted); }
+.simulation { color: #985309; font-weight: 500; }
 @media (max-width: 760px) {
-  .seat-count { float: none; margin-bottom: 8px; line-height: 24px; }
+  .seat-count { width: 100%; line-height: 22px; }
 }
 .el-table :deep(.el-radio) { max-width: 100%; }
 .el-table :deep(.el-radio__label) { overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 640px) {
-  .summary { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .summary div:first-child, .summary .names { grid-column: 1/-1; }
   .seat-count { text-align: left; }
 }

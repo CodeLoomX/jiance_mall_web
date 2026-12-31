@@ -22,8 +22,8 @@ const links = computed(() => {
 })
 </script>
 <style scoped>
-.ops-links { display:flex; flex-wrap:wrap; align-items:center; gap:8px 22px }
-.ops-links a { font-size:16px; color:var(--muted); padding:7px 0; border-bottom:2px solid transparent }
+.ops-links { display:flex; flex-wrap:wrap; align-items:center; gap:8px 20px }
+.ops-links a { font-size:var(--ops-section); line-height:24px; color:var(--muted); padding:6px 0; border-bottom:2px solid transparent }
 .ops-links a:hover { color:var(--el-color-primary) }
 .ops-links .router-link-active { font-weight:600; color:var(--ink); border-bottom-color:var(--el-color-primary) }
 </style>

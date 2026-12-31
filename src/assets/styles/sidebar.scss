@@ -86,6 +86,11 @@
       width: 100% !important;
     }
 
+    .el-sub-menu__title {
+      height: 44px;
+      line-height: 44px;
+    }
+
     .el-menu-item, .menu-title {
       overflow: hidden !important;
       text-overflow: ellipsis !important;
